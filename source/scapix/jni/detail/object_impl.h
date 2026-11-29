@@ -27,6 +27,13 @@ class object_impl
 {
 public:
 
+	// alloc_object
+
+	static local_ref<object<ClassName>> alloc_object()
+	{
+		return check_result<object<ClassName>>(env()->AllocObject(class_object().handle()));
+	}
+
 	// new_object
 
 	template <init_method_type Type, typename ...Args>
