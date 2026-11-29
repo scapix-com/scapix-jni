@@ -48,6 +48,7 @@ public:
 	using base_classes = base_classes_t<object>;
 	using handle_type = handle_type_t<object>;
 
+	using impl::alloc_object;
 	using impl::new_object;
 	using impl::call_method;
 	using impl::call_nonvirtual_method;
@@ -104,6 +105,14 @@ private:
 };
 
 #include <scapix/core/warning/pop.h>
+
+// Low level: allocates Java object without calling any constructor (fields are zero, not initialized).
+
+template <object_type T>
+local_ref<T> alloc_object()
+{
+	return raw_object<T>::alloc_object();
+}
 
 // Low level: calls Java constructor with signature Type.
 

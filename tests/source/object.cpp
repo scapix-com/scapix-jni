@@ -75,6 +75,17 @@ TEST_CASE("new_object", "[object]")
 	}
 }
 
+TEST_CASE("alloc_object", "[object]")
+{
+	// No constructor is called: fields are not initialized.
+
+	auto obj = jni::alloc_object<test_class>();
+	REQUIRE(obj);
+	CHECK(obj->get_field<"intField", jint>() == 0);
+	CHECK(!obj->get_field<"stringField", jni::ref<jni::string>>());
+	CHECK(obj->call_method<"add", jint(jint, jint)>(2, 3) == 5);
+}
+
 TEST_CASE("call methods", "[object]")
 {
 	auto obj = jni::new_object<test_class, void()>();
