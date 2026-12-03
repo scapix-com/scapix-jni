@@ -31,9 +31,9 @@ class class_loader
 {
 public:
 
-	static void init()
+	static void init(const char* anchor_class)
 	{
-		loader = object<"java/lang/Thread">::call_static_method<"currentThread", ref<object<"java/lang/Thread">>()>()->call_method<"getContextClassLoader", ref<object<"java/lang/ClassLoader">>()>();
+		loader = class_::find_class(anchor_class)->call_method<"getClassLoader", ref<object<"java/lang/ClassLoader">>()>();
 	}
 
 	static local_ref<class_> find_class(const char* name)

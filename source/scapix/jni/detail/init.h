@@ -21,7 +21,7 @@ namespace scapix::jni::detail {
 inline void init()
 {
 	#ifdef SCAPIX_JNI_CACHE_CLASS_LOADER
-	class_loader::init();
+	class_loader::init(bridge::native_exception::class_name);
 	#endif
 
 	bridge::native_exception::native_methods::register_();
