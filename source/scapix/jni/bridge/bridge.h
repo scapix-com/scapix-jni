@@ -18,7 +18,7 @@
 namespace scapix::jni {
 namespace bridge {
 
-namespace cpp { class object_base; }
+class bridge_peer_base;
 
 class bridge_;
 
@@ -28,8 +28,8 @@ public:
 
 	using nop = object<"com/scapix/Bridge$Nop">;
 
-	void set_ptr(cpp::object_base* p) { set_field<"ptr", jlong>(reinterpret_cast<jlong>(p)); }
-	cpp::object_base* get_ptr() const { return reinterpret_cast<cpp::object_base*>(get_field<"ptr", jlong>()); }
+	void set_peer(bridge_peer_base* p) { set_field<"ptr", jlong>(reinterpret_cast<jlong>(p)); }
+	bridge_peer_base* get_peer() const { return reinterpret_cast<bridge_peer_base*>(get_field<"ptr", jlong>()); }
 
 };
 
@@ -45,24 +45,22 @@ public:
 		return jni::new_object<bridge_object, void(ref<typename base::nop>)>(nullptr);
 	}
 
-	T* get_ptr() const { return static_cast<T*>(base::get_ptr()); }
+	T* get_peer() const { return static_cast<T*>(base::get_peer()); }
 
 };
 
 template <fixed_string ClassName, typename T, typename ...Args>
 void init(ref<bridge_object<ClassName, T>> thiz, Args... args);
 
-namespace cpp {
-
-class object_base
+class bridge_peer_base
 {
 protected:
 
-	object_base() = default;
-	object_base(const object_base&) {}
-	object_base(object_base&&) = default;
-	object_base& operator =(const object_base&) { return *this; }
-	object_base& operator =(object_base&&) = default;
+	bridge_peer_base() = default;
+	bridge_peer_base(const bridge_peer_base&) {}
+	bridge_peer_base(bridge_peer_base&&) = default;
+	bridge_peer_base& operator =(const bridge_peer_base&) { return *this; }
+	bridge_peer_base& operator =(bridge_peer_base&&) = default;
 
 private:
 
@@ -74,7 +72,7 @@ private:
 
 	friend class jni::bridge::bridge_;
 
-	void attach(ref<bridge> obj, std::shared_ptr<object_base> shared_this)
+	void attach(ref<bridge> obj, std::shared_ptr<bridge_peer_base> shared_this)
 	{
 		assert(!wrapper);
 		assert(!self);
@@ -82,7 +80,7 @@ private:
 		wrapper = std::move(obj);
 		self = std::move(shared_this);
 
-		wrapper->set_ptr(this);
+		wrapper->set_peer(this);
 	}
 
 	// to do: with indirect inheritance support,
@@ -102,7 +100,7 @@ private:
 		return local;
 	}
 
-	const std::shared_ptr<object_base>& scapix_shared()
+	const std::shared_ptr<bridge_peer_base>& scapix_shared()
 	{
 		assert(self);
 		return self;
@@ -115,34 +113,32 @@ private:
 	}
 
 	weak_ref<bridge> wrapper;
-	std::shared_ptr<object_base> self;
+	std::shared_ptr<bridge_peer_base> self;
 
 };
 
 // to do: inheritance should be private
 
 template <typename>
-class object : public object_base
+class bridge_peer : public bridge_peer_base
 {
 protected:
 
-	object() = default;
-	object(const object&) = default;
-	object(object&&) = default;
-	object& operator =(const object&) = default;
-	object& operator =(object&&) = default;
+	bridge_peer() = default;
+	bridge_peer(const bridge_peer&) = default;
+	bridge_peer(bridge_peer&&) = default;
+	bridge_peer& operator =(const bridge_peer&) = default;
+	bridge_peer& operator =(bridge_peer&&) = default;
 
 };
-
-} // namespace cpp
 
 // No 'universal reference' arguments, as types are explicitly specified, not deduced.
 
 template <fixed_string ClassName, typename T, typename ...Args>
 void init(ref<bridge_object<ClassName, T>> thiz, Args... args)
 {
-	std::shared_ptr<cpp::object_base> obj = std::make_shared<T>(std::forward<Args>(args)...);
-	cpp::object_base* ptr = obj.get();
+	std::shared_ptr<bridge_peer_base> obj = std::make_shared<T>(std::forward<Args>(args)...);
+	bridge_peer_base* ptr = obj.get();
 	ptr->attach(std::move(thiz), std::move(obj));
 }
 
@@ -153,20 +149,20 @@ public:
 	using native_methods = jni::native_methods
 	<
 		bridge::class_name,
-		native_method("finalize", &cpp::object_base::finalize)
+		native_method("finalize", &bridge_peer_base::finalize)
 	>;
 
 };
 
 } // namespace bridge
 
-template <std::derived_from<bridge::cpp::object_base> T, fixed_string ClassName>
+template <std::derived_from<bridge::bridge_peer_base> T, fixed_string ClassName>
 T& convert_this(ref<object<ClassName>> x)
 {
-	return *ref<bridge::bridge_object<ClassName, T>>(x)->get_ptr();
+	return *ref<bridge::bridge_object<ClassName, T>>(x)->get_peer();
 }
 
-template <fixed_string ClassName, std::derived_from<bridge::cpp::object_base> T>
+template <fixed_string ClassName, std::derived_from<bridge::bridge_peer_base> T>
 struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 {
 	static std::shared_ptr<T> cpp(ref<bridge::bridge_object<ClassName, T>> v)
@@ -174,7 +170,7 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 		if (!v)
 			return nullptr;
 
-		return std::static_pointer_cast<T>(v->get_ptr()->scapix_shared());
+		return std::static_pointer_cast<T>(v->get_peer()->scapix_shared());
 	}
 
 	static ref<bridge::bridge_object<ClassName, T>> jni(std::shared_ptr<T> v)

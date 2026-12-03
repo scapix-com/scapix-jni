@@ -18,13 +18,12 @@
 
 namespace scapix::jni {
 namespace bridge {
-namespace cpp {
 
-class function
+class function_peer
 {
 public:
 
-	virtual ~function() = default;
+	virtual ~function_peer() = default;
 
 	void finalize()
 	{
@@ -46,14 +45,14 @@ private:
 };
 
 template <typename T>
-class function_impl;
+class function_peer_impl;
 
 template <typename R, typename ...Args>
-class function_impl<R(Args...)> : public function
+class function_peer_impl<R(Args...)> : public function_peer
 {
 public:
 
-	function_impl(std::function<R(Args...)>&& f) : func(std::move(f)) {}
+	function_peer_impl(std::function<R(Args...)>&& f) : func(std::move(f)) {}
 
 	R call(Args... args)
 	{
@@ -64,7 +63,7 @@ public:
 
 private:
 
-	friend class function;
+	friend class function_peer;
 
 	static constexpr char type_tag = 0;
 
@@ -74,8 +73,6 @@ private:
 
 };
 
-} // namespace cpp
-
 class function : public object<"com/scapix/Function">
 {
 public:
@@ -83,12 +80,12 @@ public:
 	using native_methods = jni::native_methods
 	<
 		class_name,
-		native_method("finalize", &cpp::function::finalize)
+		native_method("finalize", &function_peer::finalize)
 	>;
 
-	cpp::function* get_ptr() const
+	function_peer* get_peer() const
 	{
-		return reinterpret_cast<cpp::function*>(get_field<"ptr", jlong>());
+		return reinterpret_cast<function_peer*>(get_field<"ptr", jlong>());
 	}
 
 };
@@ -106,7 +103,7 @@ public:
 	template <typename R, typename ...Args>
 	static local_ref<function_impl> new_object(std::function<R(Args...)>&& func)
 	{
-		cpp::function* ptr = new cpp::function_impl<R(Args...)>(std::move(func));
+		function_peer* ptr = new function_peer_impl<R(Args...)>(std::move(func));
 		return jni::new_object<function_impl, void(jlong)>(reinterpret_cast<jlong>(ptr));
 	}
 
@@ -114,10 +111,10 @@ public:
 
 } // namespace bridge
 
-template <std::derived_from<bridge::cpp::function> T, typename J>
+template <std::derived_from<bridge::function_peer> T, typename J>
 T& convert_this(ref<J> x)
 {
-	return *static_cast<T*>(static_pointer_cast<bridge::function>(x)->get_ptr());
+	return *static_cast<T*>(static_pointer_cast<bridge::function>(x)->get_peer());
 }
 
 // Round trip unwraps instead of wrapping again:
@@ -150,7 +147,7 @@ struct convert<ref<function<ClassName, JniR(JniArgs...), Name>>, std::function<R
 			return nullptr;
 
 		if (i->template is_instance_of<bridge::function>())
-			if (auto f = static_pointer_cast<bridge::function>(i)->get_ptr()->template target<bridge::cpp::function_impl<R(Args...)>>())
+			if (auto f = static_pointer_cast<bridge::function>(i)->get_peer()->template target<bridge::function_peer_impl<R(Args...)>>())
 				return f->get();
 
 		return java_caller{ global_ref<java_function>(i) };

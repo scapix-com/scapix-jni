@@ -23,13 +23,12 @@
 
 namespace scapix::jni {
 namespace bridge {
-namespace cpp {
 
-class native_exception final
+class native_exception_peer final
 {
 public:
 
-	explicit native_exception(std::exception_ptr p) noexcept : ptr(std::move(p)) {}
+	explicit native_exception_peer(std::exception_ptr p) noexcept : ptr(std::move(p)) {}
 
 	[[noreturn]] void rethrow() const
 	{
@@ -77,8 +76,6 @@ private:
 
 };
 
-} // namespace cpp
-
 class native_exception : public object<"com/scapix/NativeException", throwable>
 {
 public:
@@ -86,18 +83,18 @@ public:
 	using native_methods = jni::native_methods
 	<
 		class_name,
-		native_method("finalize", &cpp::native_exception::finalize),
-		native_method("getMessage", &cpp::native_exception::message)
+		native_method("finalize", &native_exception_peer::finalize),
+		native_method("getMessage", &native_exception_peer::message)
 	>;
 
-	cpp::native_exception* cpp() const
+	native_exception_peer* get_peer() const
 	{
-		return reinterpret_cast<cpp::native_exception*>(get_field<"ptr", jlong>());
+		return reinterpret_cast<native_exception_peer*>(get_field<"ptr", jlong>());
 	}
 
 	static local_ref<native_exception> new_object(std::exception_ptr e)
 	{
-		auto p = std::make_unique<cpp::native_exception>(std::move(e));
+		auto p = std::make_unique<native_exception_peer>(std::move(e));
 		auto obj = jni::new_object<native_exception, void(jlong)>(reinterpret_cast<jlong>(p.get()));
 		p.release();
 		return obj;
@@ -105,17 +102,17 @@ public:
 
 	[[noreturn]] void rethrow() const
 	{
-		cpp()->rethrow();
+		get_peer()->rethrow();
 	}
 
 };
 
 } // namespace bridge
 
-template <std::same_as<bridge::cpp::native_exception> T>
-bridge::cpp::native_exception& convert_this(ref<bridge::native_exception> v)
+template <std::same_as<bridge::native_exception_peer> T>
+bridge::native_exception_peer& convert_this(ref<bridge::native_exception> v)
 {
-	return *v->cpp();
+	return *v->get_peer();
 }
 
 } // namespace scapix::jni

@@ -13,12 +13,12 @@ namespace function_test {
 
 using int_function = jni::function<"com/scapix/test/IntFunction", jint(jint)>;
 using int_function_impl = jni::bridge::function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
-using cpp_function_impl = jni::bridge::cpp::function_impl<jint(jint)>;
+using int_function_peer_impl = jni::bridge::function_peer_impl<jint(jint)>;
 
 using natives = jni::native_methods
 <
 	int_function_impl::class_name,
-	jni::native_method("call", &cpp_function_impl::call)
+	jni::native_method("call", &int_function_peer_impl::call)
 >;
 
 void register_natives()
