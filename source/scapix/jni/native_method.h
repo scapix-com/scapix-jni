@@ -95,10 +95,30 @@ jni_native_method(const char*, const char*, Func) -> jni_native_method<Func>;
 
 // native_method_impl
 
+namespace detail {
+
+// Called from catch handler of JNI entry point, must not throw.
+
+inline void throw_native_exception(std::exception_ptr cpp_exception) noexcept
+{
+	try
+	{
+		bridge::native_exception::new_object(std::move(cpp_exception))->throw_();
+	}
+	catch (const vm_exception& e)
+	{
+		e.get()->throw_(); // NativeException constructor failed
+	}
+	catch (...)
+	{
+		throw_runtime_exception("C++ exception");
+	}
+}
+
 template <typename JniR, typename R, typename F>
 native_param_type<JniR> invoke(JNIEnv* env, F&& f)
 {
-	detail::env_.ptr = env;
+	env_.ptr = env;
 
 	try
 	{
@@ -117,7 +137,7 @@ native_param_type<JniR> invoke(JNIEnv* env, F&& f)
 	}
 	catch (...)
 	{
-		new_object<bridge::native_exception>()->throw_();
+		throw_native_exception(std::current_exception());
 	}
 
 	if constexpr (!std::is_void_v<R>)
@@ -199,6 +219,8 @@ struct native_method_impl
 	}
 };
 
+} // namespace detail
+
 template <fixed_string ClassName, native_method_info ...Methods>
 class native_methods
 {
@@ -213,7 +235,7 @@ private:
 
 	native_methods() = delete;
 
-	static constexpr tuple methods = { native_method_impl<ClassName, Methods>::get()... };
+	static constexpr tuple methods = { detail::native_method_impl<ClassName, Methods>::get()... };
 
 };
 

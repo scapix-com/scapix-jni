@@ -23,6 +23,12 @@ namespace scapix::jni::detail {
 [[noreturn]] void throw_exception();
 [[noreturn]] void throw_exception_nested();
 
+inline void throw_runtime_exception(const char* message) noexcept
+{
+	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
+		env()->ThrowNew(cls, message);
+}
+
 inline void check_exception()
 {
 	if (jthrowable e = env()->ExceptionOccurred()) [[unlikely]]

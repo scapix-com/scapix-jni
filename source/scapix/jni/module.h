@@ -10,19 +10,10 @@
 #include <exception>
 #include <scapix/jni/env.h>
 #include <scapix/jni/vm_exception.h>
+#include <scapix/jni/detail/exception.h>
 #include <scapix/jni/detail/init.h>
 
 namespace scapix::jni {
-
-namespace detail {
-
-inline void throw_runtime_exception(const char* message) noexcept
-{
-	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
-		env()->ThrowNew(cls, message);
-}
-
-} // namespace detail
 
 // On error, returns JNI_ERR with pending Java exception.
 

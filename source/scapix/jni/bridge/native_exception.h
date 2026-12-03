@@ -8,7 +8,10 @@
 #define SCAPIX_JNI_BRIDGE_NATIVE_EXCEPTION_H
 
 #include <concepts>
+#include <cstdlib>
 #include <exception>
+#include <memory>
+#include <string>
 #include <scapix/jni/throwable.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
@@ -25,6 +28,8 @@ namespace cpp {
 class native_exception final
 {
 public:
+
+	explicit native_exception(std::exception_ptr p) noexcept : ptr(std::move(p)) {}
 
 	[[noreturn]] void rethrow() const
 	{
@@ -44,26 +49,31 @@ public:
 		}
 		catch (const std::exception& e)
 		{
-			return string::new_string_utf(e.what());
+			return convert_string::jni(e.what());
 		}
 		catch (...)
 		{
-		#if __has_include(<cxxabi.h>)
-			int status;
-			auto name = abi::__cxa_current_exception_type()->name();
-			auto demangled_name = abi::__cxa_demangle(name, nullptr, nullptr, &status);
-			auto ret = string::new_string_utf(demangled_name);
-			free(demangled_name);
-			return ret;
-		#else
-			return string::new_string_utf("unknown");
-		#endif
+			return convert_string::jni(current_exception_type_name());
 		}
 	}
 
 private:
 
-	std::exception_ptr ptr = std::current_exception();
+	// must be called inside a catch handler
+	static std::string current_exception_type_name()
+	{
+	#if __has_include(<cxxabi.h>)
+		if (auto type = abi::__cxa_current_exception_type())
+		{
+			int status = 0;
+			std::unique_ptr<char, decltype(&std::free)> demangled(abi::__cxa_demangle(type->name(), nullptr, nullptr, &status), &std::free);
+			return demangled ? demangled.get() : type->name();
+		}
+	#endif
+		return "unknown C++ exception";
+	}
+
+	std::exception_ptr ptr;
 
 };
 
@@ -85,9 +95,12 @@ public:
 		return reinterpret_cast<cpp::native_exception*>(get_field<"ptr", jlong>());
 	}
 
-	static local_ref<native_exception> new_object()
+	static local_ref<native_exception> new_object(std::exception_ptr e)
 	{
-		return jni::new_object<native_exception, void(jlong)>(reinterpret_cast<jlong>(new cpp::native_exception));
+		auto p = std::make_unique<cpp::native_exception>(std::move(e));
+		auto obj = jni::new_object<native_exception, void(jlong)>(reinterpret_cast<jlong>(p.get()));
+		p.release();
+		return obj;
 	}
 
 	[[noreturn]] void rethrow() const
