@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <exception>
 #include <memory>
-#include <string>
 #include <scapix/jni/throwable.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
@@ -52,25 +51,21 @@ public:
 		}
 		catch (...)
 		{
-			return convert_string::jni(current_exception_type_name());
+			// type names are ASCII in practice: safe for NewStringUTF without conversion
+
+		#if __has_include(<cxxabi.h>)
+			if (auto type = abi::__cxa_current_exception_type())
+			{
+				int status = 0;
+				std::unique_ptr<char, decltype(&std::free)> demangled(abi::__cxa_demangle(type->name(), nullptr, nullptr, &status), &std::free);
+				return string::new_string_utf(demangled ? demangled.get() : type->name());
+			}
+		#endif
+			return string::new_string_utf("unknown C++ exception");
 		}
 	}
 
 private:
-
-	// must be called inside a catch handler
-	static std::string current_exception_type_name()
-	{
-	#if __has_include(<cxxabi.h>)
-		if (auto type = abi::__cxa_current_exception_type())
-		{
-			int status = 0;
-			std::unique_ptr<char, decltype(&std::free)> demangled(abi::__cxa_demangle(type->name(), nullptr, nullptr, &status), &std::free);
-			return demangled ? demangled.get() : type->name();
-		}
-	#endif
-		return "unknown C++ exception";
-	}
 
 	std::exception_ptr ptr;
 
