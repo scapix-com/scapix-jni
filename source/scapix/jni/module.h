@@ -33,13 +33,9 @@ inline jint on_load(JavaVM* vm, void* reserved, void(*init)() = []{}) noexcept
 	{
 		e.get()->throw_();
 	}
-	catch (const std::exception& e)
-	{
-		detail::set_pending_runtime_exception(e.what());
-	}
 	catch (...)
 	{
-		detail::set_pending_runtime_exception("C++ exception");
+		detail::set_pending_runtime_exception(std::current_exception());
 	}
 
 	// Android doesn't check exception after calling JNI_OnLoad()

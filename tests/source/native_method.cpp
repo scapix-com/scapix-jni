@@ -460,7 +460,7 @@ TEST_CASE("native method: C++ exception is visible to Java as com.scapix.NativeE
 	register_natives();
 
 	std::string s = native_test::call_static_method<"catchThrowCpp", jstring_(jstring_)>("thrown from native method");
-	CHECK(s == "com.scapix.NativeException: thrown from native method");
+	CHECK(s == "com.scapix.NativeException: std::runtime_error: thrown from native method");
 }
 
 TEST_CASE("native method: C++ exception tunnels through Java back to C++", "[native][exception]")

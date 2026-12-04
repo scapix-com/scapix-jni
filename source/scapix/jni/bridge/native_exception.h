@@ -8,17 +8,13 @@
 #define SCAPIX_JNI_BRIDGE_NATIVE_EXCEPTION_H
 
 #include <concepts>
-#include <cstdlib>
 #include <exception>
 #include <memory>
+#include <string>
 #include <scapix/jni/throwable.h>
 #include <scapix/jni/string.h>
-#include <scapix/jni/convert.h>
+#include <scapix/jni/detail/exception.h>
 #include <scapix/jni/fwd/native_method.h>
-
-#if __has_include(<cxxabi.h>)
-#include <cxxabi.h>
-#endif
 
 namespace scapix::jni {
 namespace bridge {
@@ -39,30 +35,9 @@ public:
 		delete this;
 	}
 
-	ref<string> message() const
+	std::string message() const
 	{
-		try
-		{
-			std::rethrow_exception(ptr);
-		}
-		catch (const std::exception& e)
-		{
-			return convert_string::jni(e.what());
-		}
-		catch (...)
-		{
-			// type names are ASCII in practice: safe for NewStringUTF without conversion
-
-		#if __has_include(<cxxabi.h>)
-			if (auto type = abi::__cxa_current_exception_type())
-			{
-				int status = 0;
-				std::unique_ptr<char, decltype(&std::free)> demangled(abi::__cxa_demangle(type->name(), nullptr, nullptr, &status), &std::free);
-				return string::new_string_utf(demangled ? demangled.get() : type->name());
-			}
-		#endif
-			return string::new_string_utf("unknown C++ exception");
-		}
+		return detail::exception_message(ptr);
 	}
 
 private:
@@ -79,7 +54,7 @@ public:
 	<
 		class_name,
 		native_method("finalize", &native_exception_peer::finalize),
-		native_method("getMessage", &native_exception_peer::message)
+		native_method<ref<string>()>("getMessage", &native_exception_peer::message)
 	>;
 
 	native_exception_peer* get_peer() const

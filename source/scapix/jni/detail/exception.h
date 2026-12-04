@@ -8,6 +8,7 @@
 #define SCAPIX_JNI_DETAIL_EXCEPTION_H
 
 #include <exception>
+#include <string>
 #include <type_traits>
 #include <scapix/jni/env.h>
 #include <scapix/jni/ref.h>
@@ -119,14 +120,18 @@ struct check_exception_nested_on_destroy
 
 // C++ exception -> pending Java exception.
 
-inline void set_pending_runtime_exception(const char* message) noexcept
-{
-	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
-		env()->ThrowNew(cls, message);
-}
+// Message of C++ exception (p must not be null), UTF-8:
+// std::exception: "<type>: <what>", followed by "; caused by: <nested message>" if nested.
+// Other: "<type>", if available.
+
+std::string exception_message(const std::exception_ptr& p);
 
 // Called from catch handler, must not throw.
 // cpp_exception must not be vm_exception: catch it first and set its original Java exception pending.
+
+// RuntimeException: when NativeException can't be used (in JNI_OnLoad() its native methods may not be registered yet).
+
+void set_pending_runtime_exception(std::exception_ptr cpp_exception) noexcept;
 
 // NativeException: wraps C++ exception.
 
