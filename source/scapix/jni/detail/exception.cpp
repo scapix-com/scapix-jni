@@ -4,6 +4,7 @@
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
+#include <exception>
 #include <utility>
 #include <scapix/jni/detail/exception.h>
 #include <scapix/jni/error.h>
@@ -13,6 +14,8 @@
 #include <scapix/jni/vm_exception.h>
 
 namespace scapix::jni::detail {
+
+// Java exception -> C++ exception.
 
 [[noreturn]] void throw_vm_exception(jthrowable e)
 {
@@ -49,16 +52,34 @@ which can throw any exception thrown by executed Java code:
 
 // JNI functions may report an error without throwing a Java exception.
 
-[[noreturn]] void throw_exception()
+[[noreturn]] void throw_pending_exception()
 {
 	check_exception();
 	throw error("jni::error: JNI function failed");
 }
 
-[[noreturn]] void throw_exception_nested()
+[[noreturn]] void throw_pending_exception_nested()
 {
 	check_exception_nested();
 	throw error("jni::error: JNI function failed");
+}
+
+// C++ exception -> pending Java exception.
+
+void set_pending_native_exception(std::exception_ptr cpp_exception) noexcept
+{
+	try
+	{
+		bridge::native_exception::new_object(std::move(cpp_exception))->throw_();
+	}
+	catch (const vm_exception& e)
+	{
+		e.get()->throw_();
+	}
+	catch (...)
+	{
+		set_pending_runtime_exception("C++ exception");
+	}
 }
 
 } // namespace scapix::jni::detail

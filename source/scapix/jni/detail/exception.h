@@ -7,11 +7,14 @@
 #ifndef SCAPIX_JNI_DETAIL_EXCEPTION_H
 #define SCAPIX_JNI_DETAIL_EXCEPTION_H
 
+#include <exception>
 #include <type_traits>
 #include <scapix/jni/env.h>
 #include <scapix/jni/ref.h>
 
 namespace scapix::jni::detail {
+
+// Java exception -> C++ exception.
 
 // Throw pending Java exception (e must not be null).
 
@@ -20,14 +23,8 @@ namespace scapix::jni::detail {
 
 // JNI function reported an error: throw pending Java exception, if any, otherwise jni::error.
 
-[[noreturn]] void throw_exception();
-[[noreturn]] void throw_exception_nested();
-
-inline void throw_runtime_exception(const char* message) noexcept
-{
-	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
-		env()->ThrowNew(cls, message);
-}
+[[noreturn]] void throw_pending_exception();
+[[noreturn]] void throw_pending_exception_nested();
 
 inline void check_exception()
 {
@@ -44,7 +41,7 @@ inline void check_exception_nested()
 inline jfieldID check_result(jfieldID id)
 {
 	if (!id) [[unlikely]]
-		throw_exception();
+		throw_pending_exception();
 
 	return id;
 }
@@ -52,7 +49,7 @@ inline jfieldID check_result(jfieldID id)
 inline jmethodID check_result(jmethodID id)
 {
 	if (!id) [[unlikely]]
-		throw_exception();
+		throw_pending_exception();
 
 	return id;
 }
@@ -62,7 +59,7 @@ inline jmethodID check_result(jmethodID id)
 inline jint check_result(jint i)
 {
 	if (i) [[unlikely]]
-		throw_exception();
+		throw_pending_exception();
 
 	return i;
 }
@@ -75,7 +72,7 @@ template <typename T>
 inline T* check_result(T* p)
 {
 	if (!p) [[unlikely]]
-		throw_exception();
+		throw_pending_exception();
 
 	return p;
 }
@@ -84,7 +81,7 @@ template <typename T>
 inline local_ref<T> check_result(jobject obj)
 {
 	if (!obj) [[unlikely]]
-		throw_exception();
+		throw_pending_exception();
 
 	return local_ref<T>(obj);
 }
@@ -93,7 +90,7 @@ template <typename T>
 inline local_ref<T> check_result_nested(jobject obj)
 {
 	if (!obj) [[unlikely]]
-		throw_exception_nested();
+		throw_pending_exception_nested();
 
 	return local_ref<T>(obj);
 }
@@ -119,6 +116,21 @@ struct check_exception_nested_on_destroy
 	check_exception_nested_on_destroy& operator = (const check_exception_nested_on_destroy&) = delete;
 	check_exception_nested_on_destroy& operator = (check_exception_nested_on_destroy&&) = delete;
 };
+
+// C++ exception -> pending Java exception.
+
+inline void set_pending_runtime_exception(const char* message) noexcept
+{
+	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
+		env()->ThrowNew(cls, message);
+}
+
+// Called from catch handler, must not throw.
+// cpp_exception must not be vm_exception: catch it first and set its original Java exception pending.
+
+// NativeException: wraps C++ exception.
+
+void set_pending_native_exception(std::exception_ptr cpp_exception) noexcept;
 
 } // namespace scapix::jni::detail
 

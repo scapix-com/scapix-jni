@@ -17,7 +17,7 @@
 #include <scapix/jni/convert.h>
 #include <scapix/jni/signature.h>
 #include <scapix/jni/vm_exception.h>
-#include <scapix/jni/bridge/native_exception.h>
+#include <scapix/jni/detail/exception.h>
 #include <scapix/jni/class.h>
 
 namespace scapix::jni {
@@ -97,24 +97,6 @@ jni_native_method(const char*, const char*, Func) -> jni_native_method<Func>;
 
 namespace detail {
 
-// Called from catch handler of JNI entry point, must not throw.
-
-inline void throw_native_exception(std::exception_ptr cpp_exception) noexcept
-{
-	try
-	{
-		bridge::native_exception::new_object(std::move(cpp_exception))->throw_();
-	}
-	catch (const vm_exception& e)
-	{
-		e.get()->throw_(); // NativeException constructor failed
-	}
-	catch (...)
-	{
-		throw_runtime_exception("C++ exception");
-	}
-}
-
 template <typename JniR, typename R, typename F>
 native_param_type<JniR> invoke(JNIEnv* env, F&& f)
 {
@@ -137,7 +119,7 @@ native_param_type<JniR> invoke(JNIEnv* env, F&& f)
 	}
 	catch (...)
 	{
-		throw_native_exception(std::current_exception());
+		set_pending_native_exception(std::current_exception());
 	}
 
 	if constexpr (!std::is_void_v<R>)
