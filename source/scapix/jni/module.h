@@ -9,7 +9,6 @@
 
 #include <exception>
 #include <scapix/jni/env.h>
-#include <scapix/jni/vm_exception.h>
 #include <scapix/jni/detail/exception.h>
 #include <scapix/jni/detail/init.h>
 
@@ -29,13 +28,9 @@ inline jint on_load(JavaVM* vm, void* reserved, void(*init)() = []{}) noexcept
 
 		return JNI_VERSION_1_6;
 	}
-	catch (const vm_exception& e)
-	{
-		e.get()->throw_();
-	}
 	catch (...)
 	{
-		detail::set_pending_runtime_exception(std::current_exception());
+		detail::set_pending_exception(std::current_exception(), false);
 	}
 
 	// Android doesn't check exception after calling JNI_OnLoad()

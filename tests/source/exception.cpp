@@ -1,63 +1,36 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <concepts>
 #include <exception>
 #include <stdexcept>
-#include <scapix/jni/vm_exception.h>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <type_traits>
+#include <scapix/jni/exception.h>
 #include <scapix/jni/string.h>
+#include <scapix/jni/local_frame.h>
 #include <scapix/jni/detail/exception.h>
+#include <scapix/jni/bridge/native_exception.h>
 #include <scapix/jni/module.h>
 
 #include "test_class.h"
 
 using namespace test;
 using Catch::Matchers::ContainsSubstring;
-
-TEST_CASE("Java exception is thrown as vm_exception", "[exception]")
-{
-	try
-	{
-		test_class::call_static_method<"throwIllegalState", void(jni::ref<jni::string>)>("bad state");
-		FAIL("exception expected");
-	}
-	catch (const jni::vm_exception& e)
-	{
-		CHECK_THAT(e.what(), ContainsSubstring("java.lang.IllegalStateException"));
-		CHECK_THAT(e.what(), ContainsSubstring("bad state"));
-
-		CHECK(e.instance_of<jni::object<"java/lang/IllegalStateException", jni::throwable>>());
-		CHECK(e.instance_of<jni::object<"java/lang/RuntimeException", jni::throwable>>());
-		CHECK_FALSE(e.instance_of<jni::object<"java/io/IOException", jni::throwable>>());
-		CHECK(e.get());
-	}
-
-	// exception was cleared
-	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
-}
-
-TEST_CASE("exception from constructor", "[exception]")
-{
-	using integer = jni::object<"java/lang/Integer">;
-	CHECK_THROWS_AS((jni::new_object<integer, void(jni::ref<jni::string>)>("not a number")), jni::vm_exception);
-}
-
-TEST_CASE("throwable::throw_", "[exception]")
-{
-	using runtime_exception = jni::object<"java/lang/RuntimeException", jni::throwable>;
-
-	auto ex = jni::new_object<runtime_exception, void(jni::ref<jni::string>)>("thrown from C++");
-	ex->throw_();
-
-	REQUIRE(jni::detail::env()->ExceptionCheck());
-	CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("thrown from C++"));
-	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
-}
+using Catch::Matchers::StartsWith;
 
 namespace {
 
 struct custom_error {};
 
 using illegal_state_exception = jni::object<"java/lang/IllegalStateException", jni::throwable>;
+
+void throw_illegal_state(const char* message)
+{
+	test_class::call_static_method<"throwIllegalState", void(jni::ref<jni::string>)>(message);
+}
 
 }
 
@@ -69,6 +42,113 @@ struct custom_std_error : std::runtime_error
 };
 
 } // namespace exception_test
+
+static_assert(std::derived_from<jni::exception, std::runtime_error>);
+static_assert(std::is_nothrow_copy_constructible_v<jni::exception>);
+
+TEST_CASE("Java exception is thrown as jni::exception", "[exception]")
+{
+	try
+	{
+		throw_illegal_state("bad state");
+		FAIL("exception expected");
+	}
+	catch (const jni::exception& e)
+	{
+		CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: bad state");
+		CHECK(e.throwable());
+		CHECK(e.instance_of<illegal_state_exception>());
+		CHECK(e.instance_of<jni::object<"java/lang/RuntimeException", jni::throwable>>());
+		CHECK_FALSE(e.instance_of<jni::object<"java/io/IOException", jni::throwable>>());
+	}
+
+	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
+
+TEST_CASE("JNI error is thrown as jni::exception", "[exception]")
+{
+	try
+	{
+		jni::detail::check_result(jint(JNI_ERR));
+		FAIL("exception expected");
+	}
+	catch (const jni::exception& e)
+	{
+		CHECK(std::string_view(e.what()) == "JNI function failed");
+		CHECK_FALSE(e.throwable());
+		CHECK_FALSE(e.instance_of<jni::throwable>());
+	}
+
+	// with pending Java exception
+	illegal_state_exception::class_object()->throw_new("pending");
+	CHECK_THROWS_WITH(jni::detail::check_result(jint(JNI_ERR)), "java.lang.IllegalStateException: pending");
+	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
+
+TEST_CASE("jni::exception(throwable): thrown from C++, its Java exception is set pending", "[exception]")
+{
+	jni::exception e(jni::new_object<illegal_state_exception, void(jni::ref<jni::string>)>("from C++"));
+	CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: from C++");
+	CHECK(e.instance_of<illegal_state_exception>());
+
+	jni::detail::set_pending_exception(std::make_exception_ptr(e));
+	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.IllegalStateException: from C++");
+}
+
+TEST_CASE("Java exception: usable after its JNI frame is popped, what() on other threads", "[exception]")
+{
+	std::exception_ptr p;
+
+	{
+		jni::local_frame frame(16);
+
+		try
+		{
+			throw_illegal_state("bad state");
+		}
+		catch (...)
+		{
+			p = std::current_exception();
+		}
+	}
+
+	try
+	{
+		std::rethrow_exception(p);
+	}
+	catch (const jni::exception& e)
+	{
+		CHECK(e.instance_of<illegal_state_exception>());
+
+		std::string what;
+		std::thread([&] { what = e.what(); }).join();
+		CHECK(what == "java.lang.IllegalStateException: bad state");
+	}
+}
+
+TEST_CASE("Java exception: what() is fallback if toString() fails", "[exception]")
+{
+	CHECK_THROWS_WITH((test_class::call_static_method<"throwThrowingToString", void()>()), "unknown Java exception");
+	CHECK_THROWS_WITH((test_class::call_static_method<"throwNullToString", void()>()), "unknown Java exception");
+	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
+
+TEST_CASE("exception from constructor", "[exception]")
+{
+	using integer = jni::object<"java/lang/Integer">;
+	CHECK_THROWS_WITH((jni::new_object<integer, void(jni::ref<jni::string>)>("not a number")), StartsWith("java.lang.NumberFormatException"));
+}
+
+TEST_CASE("throwable::throw_", "[exception]")
+{
+	using runtime_exception = jni::object<"java/lang/RuntimeException", jni::throwable>;
+
+	jni::new_object<runtime_exception, void(jni::ref<jni::string>)>("thrown from C++")->throw_();
+
+	REQUIRE(jni::detail::env()->ExceptionCheck());
+	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: thrown from C++");
+	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
 
 TEST_CASE("detail::exception_message", "[exception]")
 {
@@ -120,29 +200,38 @@ TEST_CASE("detail::exception_message", "[exception]")
 	}
 }
 
-TEST_CASE("detail::set_pending_runtime_exception(exception_ptr)", "[exception]")
+TEST_CASE("detail::set_pending_exception(p, false): RuntimeException", "[exception]")
 {
 	SECTION("std::exception: message is type and what()")
 	{
-		jni::detail::set_pending_runtime_exception(std::make_exception_ptr(std::runtime_error("thrown from C++")));
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: std::runtime_error: thrown from C++"));
+		jni::detail::set_pending_exception(std::make_exception_ptr(std::runtime_error("thrown from C++")), false);
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: thrown from C++");
 	}
 
 	SECTION("other exception: message is type name")
 	{
-		jni::detail::set_pending_runtime_exception(std::make_exception_ptr(custom_error()));
+		jni::detail::set_pending_exception(std::make_exception_ptr(custom_error()), false);
 	#if __has_include(<cxxabi.h>)
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: (anonymous namespace)::custom_error"));
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: (anonymous namespace)::custom_error");
 	#else
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: unknown C++ exception"));
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: unknown C++ exception");
 	#endif
+	}
+
+	SECTION("native, but NativeException not registered")
+	{
+		jclass cls = jni::detail::native_exception_class.exchange(nullptr);
+		jni::detail::set_pending_exception(std::make_exception_ptr(std::runtime_error("thrown from C++")));
+		jni::detail::native_exception_class = cls;
+
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: thrown from C++");
 	}
 
 #ifdef SCAPIX_JNI_STANDARD_UTF8
 	SECTION("message is standard UTF-8")
 	{
 		const char* message = "U+1F600 \xF0\x9F\x98\x80";
-		jni::detail::set_pending_runtime_exception(std::make_exception_ptr(std::runtime_error(message)));
+		jni::detail::set_pending_exception(std::make_exception_ptr(std::runtime_error(message)), false);
 		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring(message));
 	}
 #endif
@@ -150,42 +239,40 @@ TEST_CASE("detail::set_pending_runtime_exception(exception_ptr)", "[exception]")
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
 
+TEST_CASE("detail::set_pending_exception(p): NativeException, unwrapped by any check", "[exception]")
+{
+	// jni::exception without Java exception is wrapped too
+	jni::detail::set_pending_exception(std::make_exception_ptr(jni::exception("JNI function failed")));
+
+	jni::local_ref<jni::throwable> pending(jni::detail::env()->ExceptionOccurred());
+	jni::detail::env()->ExceptionClear();
+
+	REQUIRE(pending->is_instance_of<jni::bridge::native_exception>());
+
+	std::string message = pending->call_method<"getMessage", jni::ref<jni::string>()>();
+	CHECK(message == "scapix::jni::exception: JNI function failed");
+
+	pending->throw_();
+	CHECK_THROWS_WITH(jni::detail::check_exception(), "JNI function failed");
+	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
+
 // On Android, on_load() describes and clears the exception.
 
 #ifndef ANDROID
 
-TEST_CASE("on_load: C++ exception from init is thrown as RuntimeException", "[exception]")
+TEST_CASE("on_load: exception from init", "[exception]")
 {
-	SECTION("std::exception")
+	SECTION("C++ exception: RuntimeException, even if NativeException is registered")
 	{
 		CHECK(jni::on_load(jni::detail::jvm(), nullptr, [] { throw std::runtime_error("init failed"); }) == JNI_ERR);
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: std::runtime_error: init failed"));
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: init failed");
 	}
 
-	SECTION("other exception")
+	SECTION("Java exception: not wrapped")
 	{
-		CHECK(jni::on_load(jni::detail::jvm(), nullptr, [] { throw custom_error(); }) == JNI_ERR);
-	#if __has_include(<cxxabi.h>)
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: (anonymous namespace)::custom_error"));
-	#else
-		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.RuntimeException: unknown C++ exception"));
-	#endif
-	}
-
-	SECTION("Java exception: original Java exception, not wrapped")
-	{
-		CHECK(jni::on_load(jni::detail::jvm(), nullptr, [] { test_class::call_static_method<"throwIllegalState", void(jni::ref<jni::string>)>("init failed"); }) == JNI_ERR);
-
-		try
-		{
-			jni::detail::check_exception();
-			FAIL("exception expected");
-		}
-		catch (const jni::vm_exception& e)
-		{
-			CHECK(e.instance_of<illegal_state_exception>());
-			CHECK_THAT(e.what(), ContainsSubstring("init failed"));
-		}
+		CHECK(jni::on_load(jni::detail::jvm(), nullptr, [] { throw_illegal_state("init failed"); }) == JNI_ERR);
+		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.IllegalStateException: init failed");
 	}
 
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
@@ -196,5 +283,5 @@ TEST_CASE("on_load: C++ exception from init is thrown as RuntimeException", "[ex
 TEST_CASE("class_::throw_new", "[exception]")
 {
 	jni::object<"java/lang/UnsupportedOperationException">::class_object()->throw_new("unsupported");
-	CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring("java.lang.UnsupportedOperationException: unsupported"));
+	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.UnsupportedOperationException: unsupported");
 }

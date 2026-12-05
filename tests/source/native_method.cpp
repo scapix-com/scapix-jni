@@ -11,10 +11,8 @@
 #include <scapix/jni/array.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/vm_exception.h>
 
 namespace jni = scapix::jni;
-using Catch::Matchers::ContainsSubstring;
 
 // tests/java/com/scapix/test/NativeTest.java
 
@@ -489,16 +487,7 @@ TEST_CASE("native method: Java exception propagates through native method", "[na
 	std::string s = native_test::call_static_method<"catchThrowJava", jstring_(jstring_)>("bad state");
 	CHECK(s == "java.lang.IllegalStateException: bad state");
 
-	try
-	{
-		native_test::call_static_method<"throwJava", void(jstring_)>("bad state");
-		FAIL("exception expected");
-	}
-	catch (const jni::vm_exception& e)
-	{
-		CHECK(e.instance_of<jni::object<"java/lang/IllegalStateException", jni::throwable>>());
-		CHECK_THAT(e.what(), ContainsSubstring("bad state"));
-	}
+	CHECK_THROWS_WITH((native_test::call_static_method<"throwJava", void(jstring_)>("bad state")), "java.lang.IllegalStateException: bad state");
 
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }

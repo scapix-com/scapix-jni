@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <iterator>
@@ -10,8 +11,10 @@
 #include <scapix/jni/array.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/vm_exception.h>
+#include <scapix/jni/exception.h>
 #include <scapix/jni/cast.h>
+
+using Catch::Matchers::StartsWith;
 
 namespace jni = scapix::jni;
 
@@ -122,7 +125,7 @@ TEST_CASE("primitive array", "[array]")
 		a->get_region(0, out);
 		CHECK(std::vector<jint>(out, out + 5) == std::vector<jint>{ 0, 0, 1, 2, 3 });
 
-		CHECK_THROWS_AS(a->set_region(4, in), jni::vm_exception);
+		CHECK_THROWS_WITH(a->set_region(4, in), StartsWith("java.lang.ArrayIndexOutOfBoundsException"));
 	}
 }
 
@@ -222,7 +225,7 @@ TEST_CASE("object array", "[array]")
 	SECTION("storing wrong type throws ArrayStoreException")
 	{
 		auto objects = jni::static_pointer_cast<jni::array<jni::object<>>>(jni::ref<jni::array<jni::string>>(a));
-		CHECK_THROWS_AS((objects[0] = jni::new_object<jni::object<>, void()>()), jni::vm_exception);
+		CHECK_THROWS_WITH((objects[0] = jni::new_object<jni::object<>, void()>()), StartsWith("java.lang.ArrayStoreException"));
 	}
 }
 

@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <string>
 #include <vector>
@@ -8,9 +9,11 @@
 #include <scapix/jni/class.h>
 #include <scapix/jni/cast.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/vm_exception.h>
+#include <scapix/jni/exception.h>
 
 #include "test_class.h"
+
+using Catch::Matchers::StartsWith;
 
 using namespace test;
 
@@ -56,7 +59,7 @@ TEST_CASE("class_object", "[object]")
 TEST_CASE("class_::find_class", "[object]")
 {
 	CHECK(jni::class_::find_class("java/lang/String") == jni::string::class_object());
-	CHECK_THROWS_AS(jni::class_::find_class("does/not/Exist"), jni::vm_exception);
+	CHECK_THROWS_WITH(jni::class_::find_class("does/not/Exist"), StartsWith("java.lang.")); // NoClassDefFoundError or ClassNotFoundException
 }
 
 TEST_CASE("new_object", "[object]")
@@ -126,7 +129,7 @@ TEST_CASE("call methods", "[object]")
 
 	SECTION("missing method throws NoSuchMethodError")
 	{
-		REQUIRE_THROWS_AS(test_class::class_object()->get_method_id("noSuchMethod", "()V"), jni::vm_exception);
+		REQUIRE_THROWS_WITH(test_class::class_object()->get_method_id("noSuchMethod", "()V"), StartsWith("java.lang.NoSuchMethodError"));
 	}
 }
 

@@ -13,13 +13,12 @@
 #include <typeinfo>
 #include <utility>
 #include <scapix/jni/detail/exception.h>
-#include <scapix/jni/error.h>
+#include <scapix/jni/exception.h>
 #include <scapix/jni/ref.h>
 #include <scapix/jni/throwable.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
 #include <scapix/jni/bridge/native_exception.h>
-#include <scapix/jni/vm_exception.h>
 
 #if __has_include(<cxxabi.h>)
 #include <cxxabi.h>
@@ -29,51 +28,47 @@ namespace scapix::jni::detail {
 
 // Java exception -> C++ exception.
 
-[[noreturn]] void throw_vm_exception(jthrowable e)
+// Not reentrant: toString() throwing creates another jni::exception, which gets fallback without calling toString() again.
+
+std::string describe(ref<throwable> e)
 {
-//	env()->ExceptionDescribe();
-	env()->ExceptionClear();
-	throw vm_exception(local_ref<throwable>(e));
+	thread_local bool active = false;
+	std::string s;
+
+	if (!std::exchange(active, true))
+	{
+		try
+		{
+			s = convert_cpp<std::string>(e->call_method<"toString", ref<string>()>());
+		}
+		catch (...)
+		{
+		}
+
+		active = false;
+	}
+
+	return s.empty() ? "unknown Java exception" : s;
 }
 
-/*
-
-Only check for possible (nested) C++ exception (native_exception)
-after calling these four JNI function families,
-which can throw any exception thrown by executed Java code:
-
-1. call_method
-2. call_nonvirtual_method
-3. call_static_method
-4. new_object
-
-*/
-
-[[noreturn]] void throw_vm_exception_nested(jthrowable e)
+[[noreturn]] void throw_pending_exception()
 {
 //	env()->ExceptionDescribe();
+	local_ref<throwable> e(env()->ExceptionOccurred());
 	env()->ExceptionClear();
 
-	local_ref<throwable> exception(e);
+	if (jclass cls = native_exception_class; cls && env()->IsInstanceOf(e.handle(), cls))
+		ref<bridge::native_exception>(e.handle())->rethrow();
 
-	if (auto native = exception->instance_of<bridge::native_exception>())
-		native->rethrow();
-
-	throw vm_exception(std::move(exception));
+	throw jni::exception(e);
 }
 
 // JNI functions may report an error without throwing a Java exception.
 
-[[noreturn]] void throw_pending_exception()
+[[noreturn]] void throw_failure()
 {
 	check_exception();
-	throw error("jni::error: JNI function failed");
-}
-
-[[noreturn]] void throw_pending_exception_nested()
-{
-	check_exception_nested();
-	throw error("jni::error: JNI function failed");
+	throw jni::exception("JNI function failed");
 }
 
 // C++ exception -> pending Java exception.
@@ -108,12 +103,27 @@ std::string type_name(const std::type_info& type)
 #endif
 }
 
-// Last resort, raw JNI only.
+// If p is jni::exception with Java exception, set it pending.
 
-void set_pending_fallback_exception() noexcept
+bool set_pending_java_exception(const std::exception_ptr& p) noexcept
 {
-	if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
-		env()->ThrowNew(cls, "C++ exception");
+	try
+	{
+		std::rethrow_exception(p);
+	}
+	catch (const jni::exception& e)
+	{
+		if (auto t = e.throwable())
+		{
+			t->throw_();
+			return true;
+		}
+	}
+	catch (...)
+	{
+	}
+
+	return false;
 }
 
 } // namespace
@@ -145,37 +155,27 @@ std::string exception_message(const std::exception_ptr& p)
 	}
 }
 
-void set_pending_runtime_exception(std::exception_ptr cpp_exception) noexcept
+void set_pending_exception(std::exception_ptr p, bool native) noexcept
 {
 	using runtime_exception = object<"java/lang/RuntimeException", throwable>;
 
-	try
-	{
-		new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(cpp_exception)))->throw_();
-	}
-	catch (const vm_exception& e)
-	{
-		e.get()->throw_();
-	}
-	catch (...)
-	{
-		set_pending_fallback_exception();
-	}
-}
+	if (set_pending_java_exception(p))
+		return;
 
-void set_pending_native_exception(std::exception_ptr cpp_exception) noexcept
-{
 	try
 	{
-		bridge::native_exception::new_object(std::move(cpp_exception))->throw_();
-	}
-	catch (const vm_exception& e)
-	{
-		e.get()->throw_();
+		if (native && native_exception_class)
+			bridge::native_exception::new_object(std::move(p))->throw_();
+		else
+			new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(p)))->throw_();
 	}
 	catch (...)
 	{
-		set_pending_fallback_exception();
+		// Wrapping failed: set pending Java exception of failure, if any, otherwise last resort, raw JNI only.
+
+		if (!set_pending_java_exception(std::current_exception()))
+			if (jclass cls = env()->FindClass("java/lang/RuntimeException"))
+				env()->ThrowNew(cls, "C++ exception");
 	}
 }
 

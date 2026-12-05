@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <span>
 #include <stdexcept>
@@ -7,7 +8,9 @@
 #include <vector>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/vm_exception.h>
+#include <scapix/jni/exception.h>
+
+using Catch::Matchers::StartsWith;
 
 namespace jni = scapix::jni;
 
@@ -131,7 +134,7 @@ TEST_CASE("string::get_region", "[string]")
 	s->get_region(1, 3, buf);
 	CHECK(to_u16(buf) == u"bcd");
 
-	CHECK_THROWS_AS(s->get_region(5, 3, buf), jni::vm_exception);
+	CHECK_THROWS_WITH(s->get_region(5, 3, buf), StartsWith("java.lang.StringIndexOutOfBoundsException"));
 }
 
 TEST_CASE("string conversion", "[string][convert]")

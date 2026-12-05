@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <ranges>
 #include <string>
@@ -7,7 +8,9 @@
 #include <scapix/jni/range.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/vm_exception.h>
+#include <scapix/jni/exception.h>
+
+using Catch::Matchers::StartsWith;
 
 namespace jni = scapix::jni;
 
@@ -141,5 +144,5 @@ TEST_CASE("range: Java exception during iteration", "[range]")
 
 	list->call_method<"add", jboolean(jni::ref<>)>(jni::string::new_string_utf("c"));
 
-	CHECK_THROWS_AS(++i, jni::vm_exception); // ConcurrentModificationException
+	CHECK_THROWS_WITH(++i, StartsWith("java.util.ConcurrentModificationException"));
 }

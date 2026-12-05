@@ -8,6 +8,7 @@
 #define SCAPIX_JNI_DETAIL_INIT_H
 
 #include <scapix/jni/native_method.h>
+#include <scapix/jni/detail/exception.h>
 #include <scapix/jni/bridge/native_exception.h>
 #include <scapix/jni/bridge/bridge.h>
 #include <scapix/jni/bridge/function.h>
@@ -25,6 +26,8 @@ inline void init()
 	#endif
 
 	bridge::native_exception::native_methods::register_();
+	native_exception_class = bridge::native_exception::class_object().handle();
+
 	bridge::bridge_::native_methods::register_();
 	bridge::function::native_methods::register_();
 }

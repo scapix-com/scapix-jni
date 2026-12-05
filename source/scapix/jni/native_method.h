@@ -16,7 +16,6 @@
 #include <scapix/core/fixed_string.h>
 #include <scapix/jni/convert.h>
 #include <scapix/jni/signature.h>
-#include <scapix/jni/vm_exception.h>
 #include <scapix/jni/detail/exception.h>
 #include <scapix/jni/class.h>
 
@@ -113,13 +112,9 @@ native_param_type<JniR> invoke(JNIEnv* env, F&& f)
 			return param<JniR, R>::jni(std::forward<F>(f)());
 		}
 	}
-	catch (const vm_exception& e)
-	{
-		e.get()->throw_();
-	}
 	catch (...)
 	{
-		set_pending_native_exception(std::current_exception());
+		set_pending_exception(std::current_exception());
 	}
 
 	if constexpr (!std::is_void_v<R>)
