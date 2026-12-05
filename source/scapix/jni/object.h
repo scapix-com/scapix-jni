@@ -132,4 +132,6 @@ auto new_object(Args&&... args) requires requires { element_type_t<T>::new_objec
 
 } // namespace scapix::jni
 
+#include <scapix/jni/compare.h>
+
 #endif // SCAPIX_JNI_OBJECT_H
