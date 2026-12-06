@@ -15,16 +15,7 @@
 
 namespace scapix::jni {
 
-/*
-
-Exception thrown by scapix::jni: Java exception, or JNI function reported an error without Java exception.
-
-what(): Java exception: Throwable.toString(), like "java.lang.IllegalStateException: message".
-
-Holds global reference to Java exception: usable after the JNI frame it was thrown in returns, and on other threads.
-Thrown from native method: its Java exception is thrown to Java caller.
-
-*/
+// Thrown by scapix::jni on failure; holds the Java exception that caused it, if any.
 
 class exception : public std::runtime_error
 {
