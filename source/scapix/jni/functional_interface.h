@@ -1,11 +1,11 @@
 /*
-	scapix/jni/function.h
+	scapix/jni/functional_interface.h
 
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
-#ifndef SCAPIX_JNI_FUNCTION_H
-#define SCAPIX_JNI_FUNCTION_H
+#ifndef SCAPIX_JNI_FUNCTIONAL_INTERFACE_H
+#define SCAPIX_JNI_FUNCTIONAL_INTERFACE_H
 
 #include <scapix/jni/object.h>
 
@@ -14,10 +14,10 @@ namespace scapix::jni {
 // represents java @FunctionalInterface
 
 template <fixed_string ClassName, typename Type, fixed_string Name = "call">
-class function;
+class functional_interface;
 
 template <fixed_string ClassName, typename R, typename ...Args, fixed_string Name>
-class function<ClassName, R(Args...), Name> : public object<ClassName>
+class functional_interface<ClassName, R(Args...), Name> : public object<ClassName>
 {
 public:
 
@@ -30,4 +30,4 @@ public:
 
 } // namespace scapix::jni
 
-#endif // SCAPIX_JNI_FUNCTION_H
+#endif // SCAPIX_JNI_FUNCTIONAL_INTERFACE_H

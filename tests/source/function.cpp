@@ -13,7 +13,7 @@ namespace jni = scapix::jni;
 
 namespace function_test {
 
-using int_function = jni::function<"com/scapix/test/IntFunction", jint(jint)>;
+using int_function = jni::functional_interface<"com/scapix/test/IntFunction", jint(jint)>;
 using int_function_impl = jni::bridge::function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
 using int_function_peer_impl = jni::bridge::function_peer_impl<jint(jint)>;
 

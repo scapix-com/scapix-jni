@@ -13,7 +13,7 @@
 #include <utility>
 #include <type_traits>
 #include <scapix/jni/object.h>
-#include <scapix/jni/function.h>
+#include <scapix/jni/functional_interface.h>
 #include <scapix/jni/convert.h>
 #include <scapix/jni/fwd/native_method.h>
 
@@ -97,7 +97,7 @@ class function_impl;
 template <fixed_string InterfaceClassName, typename JniR, typename ...JniArgs, fixed_string Name>
 class function_impl<InterfaceClassName, JniR(JniArgs...), Name> : public object<InterfaceClassName + "Impl",
 	function,
-	jni::function<InterfaceClassName, JniR(JniArgs...), Name>>
+	functional_interface<InterfaceClassName, JniR(JniArgs...), Name>>
 {
 public:
 
@@ -125,9 +125,9 @@ T& convert_this(ref<J> x)
 // Java -> C++ -> Java returns the original Java object.
 
 template <fixed_string ClassName, typename JniR, typename ...JniArgs, fixed_string Name, typename R, typename ...Args>
-struct convert<ref<function<ClassName, JniR(JniArgs...), Name>>, std::function<R(Args...)>>
+struct convert<ref<functional_interface<ClassName, JniR(JniArgs...), Name>>, std::function<R(Args...)>>
 {
-	using java_function = function<ClassName, JniR(JniArgs...), Name>;
+	using java_function = functional_interface<ClassName, JniR(JniArgs...), Name>;
 
 	// std::function target calling Java object.
 
