@@ -29,7 +29,7 @@ public:
 	using nop = object<"com/scapix/Bridge$Nop">;
 
 	void set_peer(bridge_peer_base* p) { set_field<"ptr", jlong>(reinterpret_cast<jlong>(p)); }
-	bridge_peer_base* get_peer() const { return reinterpret_cast<bridge_peer_base*>(get_field<"ptr", jlong>()); }
+	bridge_peer_base* peer() const { return reinterpret_cast<bridge_peer_base*>(get_field<"ptr", jlong>()); }
 
 };
 
@@ -45,7 +45,7 @@ public:
 		return jni::new_object<bridge_object, void(ref<typename base::nop>)>(nullptr);
 	}
 
-	T* get_peer() const { return static_cast<T*>(base::get_peer()); }
+	T* peer() const { return static_cast<T*>(base::peer()); }
 
 };
 
@@ -159,7 +159,7 @@ public:
 template <std::derived_from<bridge::bridge_peer_base> T, fixed_string ClassName>
 T& convert_this(ref<object<ClassName>> x)
 {
-	return *ref<bridge::bridge_object<ClassName, T>>(x)->get_peer();
+	return *ref<bridge::bridge_object<ClassName, T>>(x)->peer();
 }
 
 template <fixed_string ClassName, std::derived_from<bridge::bridge_peer_base> T>
@@ -170,7 +170,7 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 		if (!v)
 			return nullptr;
 
-		return std::static_pointer_cast<T>(v->get_peer()->scapix_shared());
+		return std::static_pointer_cast<T>(v->peer()->scapix_shared());
 	}
 
 	static ref<bridge::bridge_object<ClassName, T>> jni(std::shared_ptr<T> v)

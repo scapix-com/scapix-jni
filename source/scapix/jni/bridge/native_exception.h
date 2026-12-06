@@ -57,7 +57,7 @@ public:
 		native_method<ref<string>()>("getMessage", &native_exception_peer::message)
 	>;
 
-	native_exception_peer* get_peer() const
+	native_exception_peer* peer() const
 	{
 		return reinterpret_cast<native_exception_peer*>(get_field<"ptr", jlong>());
 	}
@@ -72,7 +72,7 @@ public:
 
 	[[noreturn]] void rethrow() const
 	{
-		get_peer()->rethrow();
+		peer()->rethrow();
 	}
 
 };
@@ -82,7 +82,7 @@ public:
 template <std::same_as<bridge::native_exception_peer> T>
 bridge::native_exception_peer& convert_this(ref<bridge::native_exception> v)
 {
-	return *v->get_peer();
+	return *v->peer();
 }
 
 } // namespace scapix::jni

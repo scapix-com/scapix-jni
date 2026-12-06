@@ -84,7 +84,7 @@ public:
 		native_method("finalize", &function_peer::finalize)
 	>;
 
-	function_peer* get_peer() const
+	function_peer* peer() const
 	{
 		return reinterpret_cast<function_peer*>(get_field<"ptr", jlong>());
 	}
@@ -117,7 +117,7 @@ public:
 template <std::derived_from<bridge::function_peer> T, typename J>
 T& convert_this(ref<J> x)
 {
-	return *static_cast<T*>(static_pointer_cast<bridge::function>(x)->get_peer());
+	return *static_cast<T*>(static_pointer_cast<bridge::function>(x)->peer());
 }
 
 // Round trip unwraps instead of wrapping again:
@@ -150,7 +150,7 @@ struct convert<ref<function<ClassName, JniR(JniArgs...), Name>>, std::function<R
 			return nullptr;
 
 		if (i->template is_instance_of<bridge::function>())
-			if (auto f = static_pointer_cast<bridge::function>(i)->get_peer()->template target<bridge::function_peer_impl<R(Args...)>>())
+			if (auto f = static_pointer_cast<bridge::function>(i)->peer()->template target<bridge::function_peer_impl<R(Args...)>>())
 				return f->get();
 
 		return java_caller{ global_ref<java_function>(i) };
