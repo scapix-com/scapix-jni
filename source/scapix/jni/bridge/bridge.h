@@ -72,6 +72,8 @@ private:
 
 	friend class jni::bridge::bridge_;
 
+	// Called only through bridge_peer_base, never through derived T: members of T with the same names do not hide them.
+
 	void attach(ref<bridge> obj, std::shared_ptr<bridge_peer_base> shared_this)
 	{
 		assert(!wrapper);
@@ -87,7 +89,7 @@ private:
 	// wrappers should depend on actual object type.
 
 	template <fixed_string ClassName, typename T>
-	local_ref<bridge_object<ClassName, T>> get_ref(std::shared_ptr<T> shared_this)
+	local_ref<bridge_object<ClassName, T>> java_object(std::shared_ptr<T> shared_this)
 	{
 		local_ref<bridge_object<ClassName, T>> local(static_pointer_cast<bridge_object<ClassName, T>>(wrapper));
 
@@ -100,7 +102,7 @@ private:
 		return local;
 	}
 
-	const std::shared_ptr<bridge_peer_base>& scapix_shared()
+	const std::shared_ptr<bridge_peer_base>& shared()
 	{
 		assert(self);
 		return self;
@@ -170,7 +172,8 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 		if (!v)
 			return nullptr;
 
-		return std::static_pointer_cast<T>(v->peer()->scapix_shared());
+		bridge::bridge_peer_base& base = *v->peer();
+		return std::static_pointer_cast<T>(base.shared());
 	}
 
 	static ref<bridge::bridge_object<ClassName, T>> jni(std::shared_ptr<T> v)
@@ -178,8 +181,8 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 		if (!v)
 			return nullptr;
 
-		auto p = v.get();
-		return p->template get_ref<ClassName>(std::move(v));
+		bridge::bridge_peer_base& base = *v;
+		return base.java_object<ClassName>(std::move(v));
 	}
 };
 
