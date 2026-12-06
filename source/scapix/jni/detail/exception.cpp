@@ -114,7 +114,7 @@ bool set_pending_java_exception(const std::exception_ptr& p) noexcept
 	}
 	catch (const jni::java_exception& e)
 	{
-		e.throwable()->throw_();
+		e.throwable()->set_pending();
 		return true;
 	}
 	catch (...)
@@ -163,9 +163,9 @@ void set_pending_exception(std::exception_ptr p, bool native) noexcept
 	try
 	{
 		if (native && cpp_exception_class)
-			cpp_exception::new_object(std::move(p))->throw_();
+			cpp_exception::new_object(std::move(p))->set_pending();
 		else
-			new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(p)))->throw_();
+			new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(p)))->set_pending();
 	}
 	catch (...)
 	{

@@ -77,7 +77,7 @@ public:
 		return detail::env()->UnregisterNatives(handle());
 	}
 
-	jint throw_new(const char* message) const
+	jint set_pending_new(const char* message) const
 	{
 		return detail::env()->ThrowNew(handle(), message);
 	}

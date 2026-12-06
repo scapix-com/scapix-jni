@@ -80,7 +80,7 @@ TEST_CASE("JNI error is thrown as jni::error, or jni::java_exception with pendin
 		CHECK_FALSE(dynamic_cast<const jni::java_exception*>(&e));
 	}
 
-	illegal_state_exception::class_object()->throw_new("pending");
+	illegal_state_exception::class_object()->set_pending_new("pending");
 
 	try
 	{
@@ -150,11 +150,11 @@ TEST_CASE("exception from constructor", "[exception]")
 	CHECK_THROWS_WITH((jni::new_object<integer, void(jni::ref<jni::string>)>("not a number")), StartsWith("java.lang.NumberFormatException"));
 }
 
-TEST_CASE("throwable::throw_", "[exception]")
+TEST_CASE("throwable::set_pending", "[exception]")
 {
 	using runtime_exception = jni::object<"java/lang/RuntimeException", jni::throwable>;
 
-	jni::new_object<runtime_exception, void(jni::ref<jni::string>)>("thrown from C++")->throw_();
+	jni::new_object<runtime_exception, void(jni::ref<jni::string>)>("thrown from C++")->set_pending();
 
 	REQUIRE(jni::detail::env()->ExceptionCheck());
 	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: thrown from C++");
@@ -263,7 +263,7 @@ TEST_CASE("detail::set_pending_exception(p): CppException, unwrapped by any chec
 	std::string message = pending->call_method<"getMessage", jni::ref<jni::string>()>();
 	CHECK(message == "scapix::jni::error: JNI function failed");
 
-	pending->throw_();
+	pending->set_pending();
 	CHECK_THROWS_WITH(jni::detail::check_exception(), "JNI function failed");
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
@@ -291,8 +291,8 @@ TEST_CASE("on_load: exception from init", "[exception]")
 
 #endif // ANDROID
 
-TEST_CASE("class_::throw_new", "[exception]")
+TEST_CASE("class_::set_pending_new", "[exception]")
 {
-	jni::object<"java/lang/UnsupportedOperationException">::class_object()->throw_new("unsupported");
+	jni::object<"java/lang/UnsupportedOperationException">::class_object()->set_pending_new("unsupported");
 	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.UnsupportedOperationException: unsupported");
 }

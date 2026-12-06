@@ -15,7 +15,7 @@ class throwable : public object<"java/lang/Throwable">
 {
 public:
 
-	jint throw_() const
+	jint set_pending() const
 	{
 		return detail::env()->Throw(handle());
 	}
