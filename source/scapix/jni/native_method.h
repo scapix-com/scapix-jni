@@ -97,7 +97,7 @@ jni_native_method(const char*, const char*, Func) -> jni_native_method<Func>;
 namespace detail {
 
 template <typename JniR, typename R, typename F>
-native_param_type<JniR> invoke(JNIEnv* env, F&& f)
+native_param_type<JniR> invoke_native(JNIEnv* env, F&& f)
 {
 	env_.ptr = env;
 
@@ -132,7 +132,7 @@ struct native_method_impl
 	{
 		static native_param_type<JniR> func(JNIEnv* env, jobject thiz, native_param_type<JniArgs>... args)
 		{
-			return invoke<JniR, R>(env, [&]
+			return invoke_native<JniR, R>(env, [&]
 			{
 				decltype(auto) obj = convert_this<Class>(ref<object<ClassName>>(thiz));
 				return (obj.*Info.method)(param<JniArgs, Args>::cpp(args)...);
@@ -145,7 +145,7 @@ struct native_method_impl
 	{
 		static native_param_type<JniR> func(JNIEnv* env, jclass clazz, native_param_type<JniArgs>... args)
 		{
-			return invoke<JniR, R>(env, [&]
+			return invoke_native<JniR, R>(env, [&]
 			{
 				return Info.method(param<JniArgs, Args>::cpp(args)...);
 			});
@@ -157,7 +157,7 @@ struct native_method_impl
 	{
 		static native_param_type<JniR> func(JNIEnv* env, jobject thiz, native_param_type<JniArgs>... args)
 		{
-			return invoke<JniR, R>(env, [&]
+			return invoke_native<JniR, R>(env, [&]
 			{
 				return Info.method(ref<This>(thiz), param<JniArgs, Args>::cpp(args)...);
 			});
@@ -169,7 +169,7 @@ struct native_method_impl
 	{
 		static native_param_type<JniR> func(JNIEnv* env, jclass clazz, native_param_type<JniArgs>... args)
 		{
-			return invoke<JniR, R>(env, [&]
+			return invoke_native<JniR, R>(env, [&]
 			{
 				return Info.method(ref<class_>(clazz), param<JniArgs, Args>::cpp(args)...);
 			});

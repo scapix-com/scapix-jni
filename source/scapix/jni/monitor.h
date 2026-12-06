@@ -26,17 +26,17 @@ public:
 	// But if an owning reference is moved here, monitor will take ownership.
 
 	explicit monitor(ref<> obj)
-		: object(std::move(obj))
+		: object_(std::move(obj))
 	{
-		assert(object);
-		detail::check_result(detail::env()->MonitorEnter(object.handle()));
+		assert(object_);
+		detail::check_result(detail::env()->MonitorEnter(object_.handle()));
 	}
 
 	monitor(const monitor&) = delete;
 	monitor& operator = (const monitor&) = delete;
 
 	monitor(monitor&& source) noexcept
-		: object(std::move(source.object))
+		: object_(std::move(source.object_))
 	{
 	}
 
@@ -48,15 +48,15 @@ public:
 
 	~monitor()
 	{
-		if (object)
+		if (object_)
 		{
-			[[maybe_unused]] auto result = detail::env()->MonitorExit(object.handle());
+			[[maybe_unused]] auto result = detail::env()->MonitorExit(object_.handle());
 			assert(result == 0);
 		}
 	}
 
-	explicit operator bool() const noexcept { return bool(object); }
-	ref<> get() const noexcept { return object; }
+	explicit operator bool() const noexcept { return bool(object_); }
+	ref<> get() const noexcept { return object_; }
 
 	void reset() noexcept
 	{
@@ -66,14 +66,14 @@ public:
 	void swap(monitor& source) noexcept
 	{
 		using std::swap;
-		swap(object, source.object);
+		swap(object_, source.object_);
 	}
 
 private:
 
 	monitor() noexcept = default;
 
-	ref<> object;
+	ref<> object_;
 
 };
 

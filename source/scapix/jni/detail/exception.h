@@ -97,12 +97,12 @@ inline local_ref<T> check_result(jobject obj)
 	return local_ref<T>(obj);
 }
 
-struct check_exception_on_destroy
+struct scoped_exception_check
 {
-	check_exception_on_destroy() = default;
-	check_exception_on_destroy(const check_exception_on_destroy&) = delete;
-	check_exception_on_destroy& operator = (const check_exception_on_destroy&) = delete;
-	~check_exception_on_destroy() noexcept(false) { check_exception(); }
+	scoped_exception_check() = default;
+	scoped_exception_check(const scoped_exception_check&) = delete;
+	scoped_exception_check& operator = (const scoped_exception_check&) = delete;
+	~scoped_exception_check() noexcept(false) { check_exception(); }
 };
 
 // C++ exception -> pending Java exception.

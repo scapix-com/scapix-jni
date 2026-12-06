@@ -34,19 +34,19 @@ struct call<R(Args...)>
 {
 	static R method(jobject obj, jmethodID id, const Args&... args)
 	{
-		check_exception_on_destroy check;
+		scoped_exception_check check;
 		return type<R>::call_method(obj, id, api::call_param(args)...);
 	}
 
 	static R nonvirtual_method(jobject obj, jclass cls, jmethodID id, const Args&... args)
 	{
-		check_exception_on_destroy check;
+		scoped_exception_check check;
 		return type<R>::call_nonvirtual_method(obj, cls, id, api::call_param(args)...);
 	}
 
 	static R static_method(jclass cls, jmethodID id, const Args&... args)
 	{
-		check_exception_on_destroy check;
+		scoped_exception_check check;
 		return type<R>::call_static_method(cls, id, api::call_param(args)...);
 	}
 

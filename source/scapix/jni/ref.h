@@ -67,21 +67,21 @@ public:
 
 	constexpr scope get_scope() const noexcept { return Scope; }
 
-	ref(std::nullptr_t = nullptr) noexcept : object(nullptr) {}
-	explicit ref(jobject h) noexcept : object(h) {}
+	ref(std::nullptr_t = nullptr) noexcept : handle_(nullptr) {}
+	explicit ref(jobject h) noexcept : handle_(h) {}
 
-	ref(const ref& r) : object(new_ref(r)) {}
+	ref(const ref& r) : handle_(new_ref(r)) {}
 
 	template <object_convertible_to<element_type> Y, scope S>
-	ref(const ref<Y, S>& r) : object(new_ref(r)) {}
+	ref(const ref<Y, S>& r) : handle_(new_ref(r)) {}
 
-	ref(ref&& r) noexcept : object(r.release()) {}
+	ref(ref&& r) noexcept : handle_(r.release()) {}
 
 	template <object_convertible_to<element_type> Y>
-	ref(ref<Y, Scope>&& r) noexcept : object(r.release()) {}
+	ref(ref<Y, Scope>&& r) noexcept : handle_(r.release()) {}
 
 	template <object_convertible_to<element_type> Y, scope S>
-	ref(ref<Y, S>&& r) : object(Scope == r.get_scope() ? r.release() : new_ref(r)) {}
+	ref(ref<Y, S>&& r) : handle_(Scope == r.get_scope() ? r.release() : new_ref(r)) {}
 
 	~ref()
 	{
@@ -125,7 +125,7 @@ public:
 
 	auto handle() const noexcept
 	{
-		return static_cast<handle_type>(object);
+		return static_cast<handle_type>(handle_);
 	}
 
 	void reset(jobject h = nullptr) noexcept
@@ -136,14 +136,14 @@ public:
 	auto release() noexcept
 	{
 		auto temp(handle());
-		object = nullptr;
+		handle_ = nullptr;
 		return temp;
 	}
 
 	void swap (ref& r) noexcept
 	{
 		using std::swap;
-		swap (object, r.object);
+		swap (handle_, r.handle_);
 	}
 
 private:
@@ -154,7 +154,7 @@ private:
 		return detail::api::ref<Scope>::new_ref(r.handle());
 	}
 
-	jobject object;
+	jobject handle_;
 
 };
 
@@ -179,21 +179,21 @@ public:
 	using element_type = element_type_t<T>;
 	using handle_type = handle_type_t<element_type>;
 
-	scope get_scope() const noexcept { return scp; }
+	scope get_scope() const noexcept { return scope_; }
 
-	ref(std::nullptr_t = nullptr) noexcept : object(nullptr), scp(scope::generic) {}
+	ref(std::nullptr_t = nullptr) noexcept : handle_(nullptr), scope_(scope::generic) {}
 
-	explicit(!std::is_same_v<ref, ref<>>) ref(jobject h) noexcept : object(h), scp(scope::generic) {}
+	explicit(!std::is_same_v<ref, ref<>>) ref(jobject h) noexcept : handle_(h), scope_(scope::generic) {}
 
-	ref(const ref& r) noexcept : object(r.handle()), scp(scope::generic) {}
-
-	template <object_convertible_to<element_type> Y, scope S>
-	ref(const ref<Y, S>& r) noexcept : object(r.handle()), scp(scope::generic) {}
-
-	ref(ref&& r) noexcept : object(r.release()), scp(r.get_scope()) {}
+	ref(const ref& r) noexcept : handle_(r.handle()), scope_(scope::generic) {}
 
 	template <object_convertible_to<element_type> Y, scope S>
-	ref(ref<Y, S>&& r) noexcept : object(r.release()), scp(r.get_scope()) {}
+	ref(const ref<Y, S>& r) noexcept : handle_(r.handle()), scope_(scope::generic) {}
+
+	ref(ref&& r) noexcept : handle_(r.release()), scope_(r.get_scope()) {}
+
+	template <object_convertible_to<element_type> Y, scope S>
+	ref(ref<Y, S>&& r) noexcept : handle_(r.release()), scope_(r.get_scope()) {}
 
 	template <typename X>
 		requires has_convert_jni<ref, X>
@@ -213,15 +213,15 @@ public:
 	{
 		if (handle())
 		{
-			if (scp == scope::local)
+			if (scope_ == scope::local)
 			{
 				detail::api::ref<scope::local>::delete_ref(handle());
 			}
-			else if (scp == scope::global)
+			else if (scope_ == scope::global)
 			{
 				detail::api::ref<scope::global>::delete_ref(handle());
 			}
-			else if (scp == scope::weak)
+			else if (scope_ == scope::weak)
 			{
 				detail::api::ref<scope::weak>::delete_ref(handle());
 			}
@@ -264,7 +264,7 @@ public:
 
 	auto handle() const noexcept
 	{
-		return static_cast<handle_type>(object);
+		return static_cast<handle_type>(handle_);
 	}
 
 	void reset(jobject h = nullptr) noexcept
@@ -275,15 +275,15 @@ public:
 	auto release() noexcept
 	{
 		auto temp(handle());
-		object = nullptr;
+		handle_ = nullptr;
 		return temp;
 	}
 
 	void swap (ref& r) noexcept
 	{
 		using std::swap;
-		swap (object, r.object);
-		swap (scp, r.scp);
+		swap (handle_, r.handle_);
+		swap (scope_, r.scope_);
 	}
 
 private:
@@ -291,12 +291,12 @@ private:
 	template <typename X, typename Y, scope Scope>
 	friend ref<X, Scope> static_pointer_cast(ref<Y, Scope>&& r);
 
-	ref(jobject h, scope s) noexcept : object(h), scp(s) {}
+	ref(jobject h, scope s) noexcept : handle_(h), scope_(s) {}
 
 private:
 
-	jobject object;
-	scope scp;
+	jobject handle_;
+	scope scope_;
 
 };
 
