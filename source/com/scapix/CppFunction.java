@@ -1,21 +1,18 @@
 /*
-	com/scapix/NativeException.java
+	com/scapix/CppFunction.java
 
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
 package com.scapix;
 
-public final class NativeException extends java.lang.RuntimeException
+public class CppFunction
 {
 	private long ptr;
-
-	private NativeException(long p) { ptr = p; }
 
 	@SuppressWarnings({"deprecation","removal"})
 	@Override
 	protected native void finalize();
 
-	@Override
-	public native String getMessage();
+	protected CppFunction(long p) { ptr = p; }
 }

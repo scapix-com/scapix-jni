@@ -1,20 +1,21 @@
 /*
-	com/scapix/Bridge.java
+	com/scapix/CppException.java
 
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
 package com.scapix;
 
-public class Bridge
+public final class CppException extends java.lang.RuntimeException
 {
 	private long ptr;
+
+	private CppException(long p) { ptr = p; }
 
 	@SuppressWarnings({"deprecation","removal"})
 	@Override
 	protected native void finalize();
 
-	protected static final class Nop {}
-	protected static final Nop nop = null;
-	protected Bridge(Nop nop) {}
+	@Override
+	public native String getMessage();
 }

@@ -9,7 +9,7 @@
 #include <scapix/jni/class.h>
 #include <scapix/jni/cast.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/java_exception.h>
 
 #include "test_class.h"
 

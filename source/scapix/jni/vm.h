@@ -9,7 +9,7 @@
 
 #include <string>
 #include <scapix/jni/env.h>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/error.h>
 #include <scapix/jni/detail/init.h>
 
 namespace scapix::jni {
@@ -19,7 +19,7 @@ inline void create_vm(JavaVMInitArgs* args)
 	auto r = JNI_CreateJavaVM(&detail::jvm_ptr, detail::env_.addr(), args);
 
 	if (r != JNI_OK)
-		throw exception("JNI_CreateJavaVM failed: " + std::to_string(r));
+		throw error("JNI_CreateJavaVM failed: " + std::to_string(r));
 
 	detail::init();
 }

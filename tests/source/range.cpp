@@ -8,7 +8,7 @@
 #include <scapix/jni/range.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/java_exception.h>
 
 using Catch::Matchers::StartsWith;
 

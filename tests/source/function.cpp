@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/java_exception.h>
 #include <scapix/jni/native_method.h>
-#include <scapix/jni/bridge/function.h>
+#include <scapix/jni/cpp_function.h>
 
 namespace jni = scapix::jni;
 
@@ -14,8 +14,8 @@ namespace jni = scapix::jni;
 namespace function_test {
 
 using int_function = jni::functional_interface<"com/scapix/test/IntFunction", jint(jint)>;
-using int_function_impl = jni::bridge::function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
-using int_function_peer_impl = jni::bridge::function_peer_impl<jint(jint)>;
+using int_function_impl = jni::cpp_function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
+using int_function_peer_impl = jni::cpp_function_peer_impl<jint(jint)>;
 
 using natives = jni::native_methods
 <
@@ -25,7 +25,7 @@ using natives = jni::native_methods
 
 void register_natives()
 {
-	static const bool registered = (natives::register_(), true);
+	static const bool registered = (natives::register_natives(), true);
 	(void)registered;
 }
 
@@ -92,10 +92,10 @@ TEST_CASE("function: C++ function is destroyed if Java object creation fails", "
 {
 	// No Java class "com/scapix/test/MissingImpl": creation throws after the C++ peer is allocated.
 
-	using missing_impl = jni::bridge::function_impl<"com/scapix/test/Missing", jint(jint), "call">;
+	using missing_impl = jni::cpp_function_impl<"com/scapix/test/Missing", jint(jint), "call">;
 
 	auto token = std::make_shared<int>();
-	CHECK_THROWS_AS(missing_impl::new_object(std::function<jint(jint)>([token](jint v) { return v; })), jni::exception);
+	CHECK_THROWS_AS(missing_impl::new_object(std::function<jint(jint)>([token](jint v) { return v; })), jni::java_exception);
 	CHECK(token.use_count() == 1);
 }
 

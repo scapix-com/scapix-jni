@@ -24,22 +24,22 @@ namespace scapix::jni::detail {
 
 // Java exception -> C++ exception.
 
-// NativeException class, set by init() after its native methods are registered:
+// CppException class, set by init() after its native methods are registered:
 // before that, no C++ exception can tunnel through Java.
 // Global reference of class_object(), never deleted.
 
-inline std::atomic<jclass> native_exception_class = nullptr;
+inline std::atomic<jclass> cpp_exception_class = nullptr;
 
 // Throwable.toString() of e (must not be null), or "unknown Java exception" if it fails.
 
 std::string describe(ref<throwable> e);
 
-// Clear pending Java exception (must be pending) and throw it as jni::exception,
-// or, if it is NativeException, rethrow C++ exception tunneled through Java.
+// Clear pending Java exception (must be pending) and throw it as jni::java_exception,
+// or, if it is CppException, rethrow C++ exception tunneled through Java.
 
 [[noreturn]] void throw_pending_exception();
 
-// JNI function reported an error: throw jni::exception, with pending Java exception, if any.
+// JNI function reported an error: throw pending Java exception as jni::java_exception, if any, otherwise jni::error.
 
 [[noreturn]] void throw_failure();
 
@@ -114,10 +114,10 @@ struct scoped_exception_check
 std::string exception_message(const std::exception_ptr& p);
 
 // Set pending Java exception for C++ exception p (must not be null). Called from catch handler, must not throw.
-// If p is jni::exception with Java exception: set it pending. Otherwise, wrap p in:
-// native: NativeException (rethrown as p when it returns to C++), if registered by init().
+// If p is jni::java_exception: set its Java exception pending. Otherwise, wrap p in:
+// native: CppException (rethrown as p when it returns to C++), if registered by init().
 // Otherwise: RuntimeException with exception_message(p). Used by JNI_OnLoad(): if it fails, JVM may unload
-// the library, while NativeException needs its code (getMessage(), finalize()).
+// the library, while CppException needs its code (getMessage(), finalize()).
 
 void set_pending_exception(std::exception_ptr p, bool native = true) noexcept;
 

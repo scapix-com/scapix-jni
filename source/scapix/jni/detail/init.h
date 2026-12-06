@@ -9,9 +9,9 @@
 
 #include <scapix/jni/native_method.h>
 #include <scapix/jni/detail/exception.h>
-#include <scapix/jni/bridge/native_exception.h>
-#include <scapix/jni/bridge/bridge.h>
-#include <scapix/jni/bridge/function.h>
+#include <scapix/jni/cpp_exception.h>
+#include <scapix/jni/cpp_object.h>
+#include <scapix/jni/cpp_function.h>
 
 #ifdef SCAPIX_JNI_CACHE_CLASS_LOADER
 #include <scapix/jni/class_loader.h>
@@ -22,14 +22,14 @@ namespace scapix::jni::detail {
 inline void init()
 {
 	#ifdef SCAPIX_JNI_CACHE_CLASS_LOADER
-	class_loader::init(bridge::native_exception::class_name);
+	class_loader::init(cpp_exception::class_name);
 	#endif
 
-	bridge::native_exception::native_methods::register_();
-	native_exception_class = bridge::native_exception::class_object().handle();
+	cpp_exception::native_methods::register_natives();
+	cpp_exception_class = cpp_exception::class_object().handle();
 
-	bridge::bridge_::native_methods::register_();
-	bridge::function::native_methods::register_();
+	cpp_object::native_methods::register_natives();
+	cpp_function::native_methods::register_natives();
 }
 
 } // namespace scapix::jni::detail

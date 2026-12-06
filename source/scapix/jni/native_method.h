@@ -203,7 +203,7 @@ class native_methods
 {
 public:
 
-	static void register_()
+	static void register_natives()
 	{
 		object<ClassName>::class_object()->register_natives(reinterpret_cast<const JNINativeMethod*>(&methods), sizeof...(Methods));
 	}

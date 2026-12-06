@@ -1,12 +1,12 @@
 /*
-	com/scapix/Function.java
+	com/scapix/CppObject.java
 
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
 package com.scapix;
 
-public class Function
+public class CppObject
 {
 	private long ptr;
 
@@ -14,5 +14,7 @@ public class Function
 	@Override
 	protected native void finalize();
 
-	protected Function(long p) { ptr = p; }
+	protected static final class Nop {}
+	protected static final Nop nop = null;
+	protected CppObject(Nop nop) {}
 }

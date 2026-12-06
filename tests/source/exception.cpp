@@ -8,11 +8,12 @@
 #include <string_view>
 #include <thread>
 #include <type_traits>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/error.h>
+#include <scapix/jni/java_exception.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/local_frame.h>
 #include <scapix/jni/detail/exception.h>
-#include <scapix/jni/bridge/native_exception.h>
+#include <scapix/jni/cpp_exception.h>
 #include <scapix/jni/module.h>
 
 #include "test_class.h"
@@ -43,17 +44,18 @@ struct custom_std_error : std::runtime_error
 
 } // namespace exception_test
 
-static_assert(std::derived_from<jni::exception, std::runtime_error>);
-static_assert(std::is_nothrow_copy_constructible_v<jni::exception>);
+static_assert(std::derived_from<jni::error, std::runtime_error>);
+static_assert(std::derived_from<jni::java_exception, jni::error>);
+static_assert(std::is_nothrow_copy_constructible_v<jni::java_exception>);
 
-TEST_CASE("Java exception is thrown as jni::exception", "[exception]")
+TEST_CASE("Java exception is thrown as jni::java_exception", "[exception]")
 {
 	try
 	{
 		throw_illegal_state("bad state");
 		FAIL("exception expected");
 	}
-	catch (const jni::exception& e)
+	catch (const jni::java_exception& e)
 	{
 		CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: bad state");
 		CHECK(e.throwable());
@@ -65,29 +67,38 @@ TEST_CASE("Java exception is thrown as jni::exception", "[exception]")
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
 
-TEST_CASE("JNI error is thrown as jni::exception", "[exception]")
+TEST_CASE("JNI error is thrown as jni::error, or jni::java_exception with pending Java exception", "[exception]")
 {
 	try
 	{
 		jni::detail::check_result(jint(JNI_ERR));
 		FAIL("exception expected");
 	}
-	catch (const jni::exception& e)
+	catch (const jni::error& e)
 	{
 		CHECK(std::string_view(e.what()) == "JNI function failed");
-		CHECK_FALSE(e.throwable());
-		CHECK_FALSE(e.instance_of<jni::throwable>());
+		CHECK_FALSE(dynamic_cast<const jni::java_exception*>(&e));
 	}
 
-	// with pending Java exception
 	illegal_state_exception::class_object()->throw_new("pending");
-	CHECK_THROWS_WITH(jni::detail::check_result(jint(JNI_ERR)), "java.lang.IllegalStateException: pending");
+
+	try
+	{
+		jni::detail::check_result(jint(JNI_ERR));
+		FAIL("exception expected");
+	}
+	catch (const jni::java_exception& e)
+	{
+		CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: pending");
+		CHECK(e.instance_of<illegal_state_exception>());
+	}
+
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
 
-TEST_CASE("jni::exception(throwable): thrown from C++, its Java exception is set pending", "[exception]")
+TEST_CASE("jni::java_exception(throwable): thrown from C++, its Java exception is set pending", "[exception]")
 {
-	jni::exception e(jni::new_object<illegal_state_exception, void(jni::ref<jni::string>)>("from C++"));
+	jni::java_exception e(jni::new_object<illegal_state_exception, void(jni::ref<jni::string>)>("from C++"));
 	CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: from C++");
 	CHECK(e.instance_of<illegal_state_exception>());
 
@@ -116,7 +127,7 @@ TEST_CASE("Java exception: usable after its JNI frame is popped, what() on other
 	{
 		std::rethrow_exception(p);
 	}
-	catch (const jni::exception& e)
+	catch (const jni::java_exception& e)
 	{
 		CHECK(e.instance_of<illegal_state_exception>());
 
@@ -218,11 +229,11 @@ TEST_CASE("detail::set_pending_exception(p, false): RuntimeException", "[excepti
 	#endif
 	}
 
-	SECTION("native, but NativeException not registered")
+	SECTION("native, but CppException not registered")
 	{
-		jclass cls = jni::detail::native_exception_class.exchange(nullptr);
+		jclass cls = jni::detail::cpp_exception_class.exchange(nullptr);
 		jni::detail::set_pending_exception(std::make_exception_ptr(std::runtime_error("thrown from C++")));
-		jni::detail::native_exception_class = cls;
+		jni::detail::cpp_exception_class = cls;
 
 		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: thrown from C++");
 	}
@@ -239,18 +250,18 @@ TEST_CASE("detail::set_pending_exception(p, false): RuntimeException", "[excepti
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
 
-TEST_CASE("detail::set_pending_exception(p): NativeException, unwrapped by any check", "[exception]")
+TEST_CASE("detail::set_pending_exception(p): CppException, unwrapped by any check", "[exception]")
 {
-	// jni::exception without Java exception is wrapped too
-	jni::detail::set_pending_exception(std::make_exception_ptr(jni::exception("JNI function failed")));
+	// jni::error (without Java exception) is wrapped too
+	jni::detail::set_pending_exception(std::make_exception_ptr(jni::error("JNI function failed")));
 
 	jni::local_ref<jni::throwable> pending(jni::detail::env()->ExceptionOccurred());
 	jni::detail::env()->ExceptionClear();
 
-	REQUIRE(pending->is_instance_of<jni::bridge::native_exception>());
+	REQUIRE(pending->is_instance_of<jni::cpp_exception>());
 
 	std::string message = pending->call_method<"getMessage", jni::ref<jni::string>()>();
-	CHECK(message == "scapix::jni::exception: JNI function failed");
+	CHECK(message == "scapix::jni::error: JNI function failed");
 
 	pending->throw_();
 	CHECK_THROWS_WITH(jni::detail::check_exception(), "JNI function failed");
@@ -263,7 +274,7 @@ TEST_CASE("detail::set_pending_exception(p): NativeException, unwrapped by any c
 
 TEST_CASE("on_load: exception from init", "[exception]")
 {
-	SECTION("C++ exception: RuntimeException, even if NativeException is registered")
+	SECTION("C++ exception: RuntimeException, even if CppException is registered")
 	{
 		CHECK(jni::on_load(jni::detail::jvm(), nullptr, [] { throw std::runtime_error("init failed"); }) == JNI_ERR);
 		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: init failed");

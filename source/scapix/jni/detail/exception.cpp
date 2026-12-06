@@ -13,12 +13,13 @@
 #include <typeinfo>
 #include <utility>
 #include <scapix/jni/detail/exception.h>
-#include <scapix/jni/exception.h>
+#include <scapix/jni/error.h>
+#include <scapix/jni/java_exception.h>
 #include <scapix/jni/ref.h>
 #include <scapix/jni/throwable.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/bridge/native_exception.h>
+#include <scapix/jni/cpp_exception.h>
 
 #if __has_include(<cxxabi.h>)
 #include <cxxabi.h>
@@ -28,7 +29,7 @@ namespace scapix::jni::detail {
 
 // Java exception -> C++ exception.
 
-// Not reentrant: toString() throwing creates another jni::exception, which gets fallback without calling toString() again.
+// Not reentrant: toString() throwing creates another jni::java_exception, which gets fallback without calling toString() again.
 
 std::string describe(ref<throwable> e)
 {
@@ -57,10 +58,10 @@ std::string describe(ref<throwable> e)
 	local_ref<throwable> e(env()->ExceptionOccurred());
 	env()->ExceptionClear();
 
-	if (jclass cls = native_exception_class; cls && env()->IsInstanceOf(e.handle(), cls))
-		ref<bridge::native_exception>(e.handle())->rethrow();
+	if (jclass cls = cpp_exception_class; cls && env()->IsInstanceOf(e.handle(), cls))
+		ref<cpp_exception>(e.handle())->rethrow();
 
-	throw jni::exception(e);
+	throw jni::java_exception(e);
 }
 
 // JNI functions may report an error without throwing a Java exception.
@@ -68,7 +69,7 @@ std::string describe(ref<throwable> e)
 [[noreturn]] void throw_failure()
 {
 	check_exception();
-	throw jni::exception("JNI function failed");
+	throw jni::error("JNI function failed");
 }
 
 // C++ exception -> pending Java exception.
@@ -103,7 +104,7 @@ std::string type_name(const std::type_info& type)
 #endif
 }
 
-// If p is jni::exception with Java exception, set it pending.
+// If p is jni::java_exception, set its Java exception pending.
 
 bool set_pending_java_exception(const std::exception_ptr& p) noexcept
 {
@@ -111,13 +112,10 @@ bool set_pending_java_exception(const std::exception_ptr& p) noexcept
 	{
 		std::rethrow_exception(p);
 	}
-	catch (const jni::exception& e)
+	catch (const jni::java_exception& e)
 	{
-		if (auto t = e.throwable())
-		{
-			t->throw_();
-			return true;
-		}
+		e.throwable()->throw_();
+		return true;
 	}
 	catch (...)
 	{
@@ -164,8 +162,8 @@ void set_pending_exception(std::exception_ptr p, bool native) noexcept
 
 	try
 	{
-		if (native && native_exception_class)
-			bridge::native_exception::new_object(std::move(p))->throw_();
+		if (native && cpp_exception_class)
+			cpp_exception::new_object(std::move(p))->throw_();
 		else
 			new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(p)))->throw_();
 	}

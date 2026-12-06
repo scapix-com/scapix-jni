@@ -252,7 +252,7 @@ using natives = jni::native_methods
 
 void register_natives()
 {
-	static const bool registered = (natives::register_(), true);
+	static const bool registered = (natives::register_natives(), true);
 	(void)registered;
 }
 
@@ -453,12 +453,12 @@ TEST_CASE("native method: called from Java", "[native]")
 	CHECK(s == "hello java");
 }
 
-TEST_CASE("native method: C++ exception is visible to Java as com.scapix.NativeException", "[native][exception]")
+TEST_CASE("native method: C++ exception is visible to Java as com.scapix.CppException", "[native][exception]")
 {
 	register_natives();
 
 	std::string s = native_test::call_static_method<"catchThrowCpp", jstring_(jstring_)>("thrown from native method");
-	CHECK(s == "com.scapix.NativeException: std::runtime_error: thrown from native method");
+	CHECK(s == "com.scapix.CppException: std::runtime_error: thrown from native method");
 }
 
 TEST_CASE("native method: C++ exception tunnels through Java back to C++", "[native][exception]")
@@ -492,10 +492,10 @@ TEST_CASE("native method: Java exception propagates through native method", "[na
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }
 
-TEST_CASE("native method: register_ can be called more than once", "[native]")
+TEST_CASE("native method: register_natives can be called more than once", "[native]")
 {
-	natives::register_();
-	natives::register_();
+	natives::register_natives();
+	natives::register_natives();
 	CHECK(native_test::call_static_method<"add", jint(jint, jint)>(2, 3) == 5);
 }
 
