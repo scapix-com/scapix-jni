@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <scapix/jni/exception.h>
 #include <scapix/jni/native_method.h>
 #include <scapix/jni/bridge/function.h>
 
@@ -84,6 +86,17 @@ TEST_CASE("function: null", "[function]")
 {
 	CHECK(!jni::convert_jni<jni::ref<int_function>>(std::function<jint(jint)>()));
 	CHECK(!jni::convert_cpp<std::function<jint(jint)>>(jni::ref<int_function>()));
+}
+
+TEST_CASE("function: C++ function is destroyed if Java object creation fails", "[function]")
+{
+	// No Java class "com/scapix/test/MissingImpl": creation throws after the C++ peer is allocated.
+
+	using missing_impl = jni::bridge::function_impl<"com/scapix/test/Missing", jint(jint), "call">;
+
+	auto token = std::make_shared<int>();
+	CHECK_THROWS_AS(missing_impl::new_object(std::function<jint(jint)>([token](jint v) { return v; })), jni::exception);
+	CHECK(token.use_count() == 1);
 }
 
 } // namespace function_test

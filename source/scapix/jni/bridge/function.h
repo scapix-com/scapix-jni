@@ -9,6 +9,7 @@
 
 #include <concepts>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <type_traits>
 #include <scapix/jni/object.h>
@@ -103,8 +104,10 @@ public:
 	template <typename R, typename ...Args>
 	static local_ref<function_impl> new_object(std::function<R(Args...)>&& func)
 	{
-		function_peer* ptr = new function_peer_impl<R(Args...)>(std::move(func));
-		return jni::new_object<function_impl, void(jlong)>(reinterpret_cast<jlong>(ptr));
+		std::unique_ptr<function_peer> p = std::make_unique<function_peer_impl<R(Args...)>>(std::move(func));
+		auto obj = jni::new_object<function_impl, void(jlong)>(reinterpret_cast<jlong>(p.get()));
+		p.release();
+		return obj;
 	}
 
 };
