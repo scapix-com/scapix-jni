@@ -24,10 +24,10 @@
 
 namespace scapix::jni {
 
-// redirector
+// arrow_proxy
 
 template <typename T>
-struct redirector
+struct arrow_proxy
 {
 	T* operator -> () && noexcept { return &value; }
 
@@ -115,7 +115,7 @@ public:
 		return *this;
 	}
 
-	redirector<element_type> operator -> () const noexcept { return redirector<element_type>(get()); }
+	arrow_proxy<element_type> operator -> () const noexcept { return arrow_proxy<element_type>(get()); }
 	element_type operator * () const noexcept { return get(); }
 
 	auto operator [] (jsize i) const requires object_array<T> { return get()[i]; }
@@ -254,7 +254,7 @@ public:
 		return *this;
 	}
 
-	redirector<element_type> operator -> () const noexcept { return redirector<element_type>(get()); }
+	arrow_proxy<element_type> operator -> () const noexcept { return arrow_proxy<element_type>(get()); }
 	element_type operator * () const noexcept { return get(); }
 
 	auto operator [] (jsize i) const requires object_array<T> { return get()[i]; }
