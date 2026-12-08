@@ -15,17 +15,10 @@ namespace function_test {
 
 using int_function = jni::functional_interface<"com/scapix/test/IntFunction", jint(jint)>;
 using int_function_impl = jni::cpp_function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
-using int_function_peer_impl = jni::cpp_function_peer_impl<jint(jint)>;
-
-using natives = jni::native_methods
-<
-	int_function_impl::class_name,
-	jni::native_method("call", &int_function_peer_impl::call)
->;
 
 void register_natives()
 {
-	static const bool registered = (natives::register_natives(), true);
+	static const bool registered = (int_function_impl::native_methods::register_natives(), true);
 	(void)registered;
 }
 
@@ -80,6 +73,34 @@ TEST_CASE("function: different C++ signature is wrapped", "[function]")
 	CHECK(!g.target<add>());
 	CHECK(g(number{ 1 }) == 11); // calls through Java
 	CHECK(g(number{ 1 }) == 12);
+}
+
+TEST_CASE("function: different C++ signatures share Java class", "[function]")
+{
+	register_natives();
+
+	struct add_number
+	{
+		jint operator()(number v) { return total += static_cast<jint>(v); }
+		jint total = 0;
+	};
+
+	std::function<jint(jint)> f = add{ 10 };
+	std::function<jint(number)> g = add_number{ 20 };
+
+	auto jf = jni::convert_jni<jni::ref<int_function>>(f);
+	auto jg = jni::convert_jni<jni::ref<int_function>>(g);
+
+	CHECK(jf->is_instance_of<int_function_impl>());
+	CHECK(jg->is_instance_of<int_function_impl>());
+
+	CHECK(int_function::call_static_method<"apply", jint(jni::ref<int_function>, jint)>(jf, 1) == 11);
+	CHECK(int_function::call_static_method<"apply", jint(jni::ref<int_function>, jint)>(jg, 1) == 21);
+
+	auto g2 = jni::convert_cpp<std::function<jint(number)>>(jg);
+
+	REQUIRE(g2.target<add_number>());
+	CHECK(g2(number{ 1 }) == 22);
 }
 
 TEST_CASE("function: null", "[function]")

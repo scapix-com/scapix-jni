@@ -44,19 +44,38 @@ private:
 
 };
 
-template <typename T>
+// Native method of Java functional interface with JNI signature Jni.
+// Java class of the interface calls C++ functions of any C++ signature
+// (different C++ signatures can have the same Java signature).
+
+template <typename Jni>
+class cpp_function_peer_of;
+
+template <typename JniR, typename ...JniArgs>
+class cpp_function_peer_of<JniR(JniArgs...)> : public cpp_function_peer
+{
+public:
+
+	virtual JniR call(JniArgs... args) = 0;
+
+};
+
+template <typename Jni, typename Cpp>
 class cpp_function_peer_impl;
 
-template <typename R, typename ...Args>
-class cpp_function_peer_impl<R(Args...)> : public cpp_function_peer
+template <typename JniR, typename ...JniArgs, typename R, typename ...Args>
+class cpp_function_peer_impl<JniR(JniArgs...), R(Args...)> final : public cpp_function_peer_of<JniR(JniArgs...)>
 {
 public:
 
 	cpp_function_peer_impl(std::function<R(Args...)>&& f) : func(std::move(f)) {}
 
-	R call(Args... args)
+	JniR call(JniArgs... args) override
 	{
-		return func(std::forward<Args>(args)...);
+		if constexpr (std::is_void_v<JniR>)
+			func(convert_cpp<Args>(std::move(args))...);
+		else
+			return convert_jni<JniR>(func(convert_cpp<Args>(std::move(args))...));
 	}
 
 	const std::function<R(Args...)>& get() const noexcept { return func; }
@@ -92,7 +111,10 @@ public:
 
 };
 
-template <fixed_string InterfaceClassName, typename Type, fixed_string Name>
+// Java class InterfaceClassName + "Impl": implements Java functional interface by calling C++ function.
+// One Java class for all C++ signatures of the interface.
+
+template <fixed_string InterfaceClassName, typename Jni, fixed_string Name = "call">
 class cpp_function_impl;
 
 template <fixed_string InterfaceClassName, typename JniR, typename ...JniArgs, fixed_string Name>
@@ -102,10 +124,16 @@ class cpp_function_impl<InterfaceClassName, JniR(JniArgs...), Name> : public obj
 {
 public:
 
+	using native_methods = jni::native_methods
+	<
+		cpp_function_impl::object::class_name,
+		native_method(Name, &cpp_function_peer_of<JniR(JniArgs...)>::call)
+	>;
+
 	template <typename R, typename ...Args>
 	static local_ref<cpp_function_impl> new_object(std::function<R(Args...)>&& func)
 	{
-		std::unique_ptr<cpp_function_peer> p = std::make_unique<cpp_function_peer_impl<R(Args...)>>(std::move(func));
+		std::unique_ptr<cpp_function_peer> p = std::make_unique<cpp_function_peer_impl<JniR(JniArgs...), R(Args...)>>(std::move(func));
 		auto obj = jni::new_object<cpp_function_impl, void(jlong)>(reinterpret_cast<jlong>(p.get()));
 		p.release();
 		return obj;
@@ -149,7 +177,7 @@ struct convert<ref<functional_interface<ClassName, JniR(JniArgs...), Name>>, std
 			return nullptr;
 
 		if (i->template is_instance_of<cpp_function>())
-			if (auto f = static_pointer_cast<cpp_function>(i)->peer()->template target<cpp_function_peer_impl<R(Args...)>>())
+			if (auto f = static_pointer_cast<cpp_function>(i)->peer()->template target<cpp_function_peer_impl<JniR(JniArgs...), R(Args...)>>())
 				return f->get();
 
 		return java_function{ global_ref<java_interface>(i) };
