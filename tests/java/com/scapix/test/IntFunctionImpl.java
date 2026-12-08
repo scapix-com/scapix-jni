@@ -4,6 +4,6 @@ package com.scapix.test;
 
 final class IntFunctionImpl extends com.scapix.CppFunction implements IntFunction
 {
-	private IntFunctionImpl(long p) { super(p); }
+	private IntFunctionImpl() {}
 	public native int call(int v);
 }

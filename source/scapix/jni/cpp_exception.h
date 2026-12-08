@@ -29,11 +29,6 @@ public:
 		std::rethrow_exception(ptr);
 	}
 
-	void finalize()
-	{
-		delete this;
-	}
-
 	std::string message() const
 	{
 		return detail::exception_message(ptr);
@@ -49,12 +44,20 @@ private:
 
 class cpp_exception : public object<"com/scapix/CppException", throwable>
 {
+	// com.scapix.CppException: static void release(long ptr)
+	// Called on cleanup thread (see Cleanup.java).
+
+	static void release(ref<jni::class_>, jlong ptr)
+	{
+		delete reinterpret_cast<cpp_exception_peer*>(ptr);
+	}
+
 public:
 
 	using native_methods = jni::native_methods
 	<
 		class_name,
-		native_method("finalize", &cpp_exception_peer::finalize),
+		native_method("release", release),
 		native_method<ref<string>()>("getMessage", &cpp_exception_peer::message)
 	>;
 
@@ -62,6 +65,8 @@ public:
 	{
 		return reinterpret_cast<cpp_exception_peer*>(get_field<"ptr", jlong>());
 	}
+
+	// C++ exception is owned by Java object, once constructed (see CppException.java).
 
 	static local_ref<cpp_exception> new_object(std::exception_ptr e)
 	{

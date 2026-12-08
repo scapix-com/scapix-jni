@@ -77,49 +77,59 @@ private:
 		return local;
 	}
 
-	const std::shared_ptr<cpp_object_peer_base>& shared()
-	{
-		assert(self);
-		return self;
-	}
-
-	void finalize()
-	{
-		wrapper.reset();
-		self.reset(); // might destroy this object
-	}
+	// Last Java object attached: cleared when it is garbage collected, maybe before its cleanup
+	// (C++ object returned to Java again gets a new Java object).
 
 	weak_ref<cpp_object> wrapper;
-	std::shared_ptr<cpp_object_peer_base> self;
 
 };
 
 class cpp_object : public object<"com/scapix/CppObject">
 {
-public:
+	// com.scapix.CppObject: static void release(long ptr)
+	// Called on cleanup thread (see Cleanup.java).
+	// Releases only the reference owned by the Java object: never touches C++ object, which can already have another Java object.
 
-	using nop = object<"com/scapix/CppObject$Nop">;
+	static void release(ref<jni::class_>, jlong ptr)
+	{
+		delete reinterpret_cast<std::shared_ptr<cpp_object_peer_base>*>(ptr);
+	}
+
+public:
 
 	using native_methods = jni::native_methods
 	<
 		class_name,
-		native_method("finalize", &cpp_object_peer_base::finalize)
+		native_method("release", release)
 	>;
 
-	void set_peer(cpp_object_peer_base* p) { set_field<"ptr", jlong>(reinterpret_cast<jlong>(p)); }
-	cpp_object_peer_base* peer() const { return reinterpret_cast<cpp_object_peer_base*>(get_field<"ptr", jlong>()); }
+	// Reference to C++ object owned by this Java object (Java field "ptr").
+
+	const std::shared_ptr<cpp_object_peer_base>& shared_peer() const
+	{
+		auto p = reinterpret_cast<const std::shared_ptr<cpp_object_peer_base>*>(get_field<"ptr", jlong>());
+		assert(p);
+		return *p;
+	}
+
+	cpp_object_peer_base* peer() const
+	{
+		auto p = reinterpret_cast<const std::shared_ptr<cpp_object_peer_base>*>(get_field<"ptr", jlong>());
+		return p ? p->get() : nullptr;
+	}
 
 };
 
+// Java object is attached (CppObject.attach()) before it is remembered:
+// if attaching fails, Java object without C++ object is never returned to Java.
+
 inline void cpp_object_peer_base::attach(ref<cpp_object> obj, std::shared_ptr<cpp_object_peer_base> shared_this)
 {
-	assert(!wrapper);
-	assert(!self);
+	auto p = std::make_unique<std::shared_ptr<cpp_object_peer_base>>(std::move(shared_this));
+	obj->call_method<"attach", void(jlong)>(reinterpret_cast<jlong>(p.get()));
+	p.release();
 
 	wrapper = std::move(obj);
-	self = std::move(shared_this);
-
-	wrapper->set_peer(this);
 }
 
 // Java class ClassName (derived from com.scapix.CppObject) with C++ peer T.
@@ -131,9 +141,12 @@ class cpp_object_of : public object<ClassName, cpp_object>
 
 public:
 
+	// Wrapper of existing C++ object (attached by caller): no Java constructor is called,
+	// so wrapper classes must not have field initializers.
+
 	static local_ref<cpp_object_of> new_object()
 	{
-		return jni::new_object<cpp_object_of, void(ref<typename base::nop>)>(nullptr);
+		return jni::alloc_object<cpp_object_of>();
 	}
 
 	// Native method called by Java constructor: creates C++ peer T(args...) of thiz.
@@ -180,8 +193,7 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 		if (!v)
 			return nullptr;
 
-		cpp_object_peer_base& base = *v->peer();
-		return std::static_pointer_cast<T>(base.shared());
+		return std::static_pointer_cast<T>(v->shared_peer());
 	}
 
 	static ref<cpp_object_of<ClassName, T>> jni(std::shared_ptr<T> v)

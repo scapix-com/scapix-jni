@@ -25,11 +25,6 @@ public:
 
 	virtual ~cpp_function_peer() = default;
 
-	void finalize()
-	{
-		delete this;
-	}
-
 	// Returns this as F, if it is F (without RTTI).
 
 	template <typename F>
@@ -96,12 +91,20 @@ private:
 
 class cpp_function : public object<"com/scapix/CppFunction">
 {
+	// com.scapix.CppFunction: static void release(long ptr)
+	// Called on cleanup thread (see Cleanup.java).
+
+	static void release(ref<jni::class_>, jlong ptr)
+	{
+		delete reinterpret_cast<cpp_function_peer*>(ptr);
+	}
+
 public:
 
 	using native_methods = jni::native_methods
 	<
 		class_name,
-		native_method("finalize", &cpp_function_peer::finalize)
+		native_method("release", release)
 	>;
 
 	cpp_function_peer* peer() const
@@ -130,11 +133,14 @@ public:
 		native_method(Name, &cpp_function_peer_of<JniR(JniArgs...)>::call)
 	>;
 
+	// Java object is allocated without calling constructors, then owns C++ function once attached (see CppFunction.java).
+
 	template <typename R, typename ...Args>
 	static local_ref<cpp_function_impl> new_object(std::function<R(Args...)>&& func)
 	{
 		std::unique_ptr<cpp_function_peer> p = std::make_unique<cpp_function_peer_impl<JniR(JniArgs...), R(Args...)>>(std::move(func));
-		auto obj = jni::new_object<cpp_function_impl, void(jlong)>(reinterpret_cast<jlong>(p.get()));
+		auto obj = jni::alloc_object<cpp_function_impl>();
+		ref<cpp_function>(obj)->call_method<"attach", void(jlong)>(reinterpret_cast<jlong>(p.get()));
 		p.release();
 		return obj;
 	}

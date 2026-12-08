@@ -117,7 +117,7 @@ std::string exception_message(const std::exception_ptr& p);
 // If p is jni::java_exception: set its Java exception pending. Otherwise, wrap p in:
 // native: CppException (rethrown as p when it returns to C++), if registered by init().
 // Otherwise: RuntimeException with exception_message(p). Used by JNI_OnLoad(): if it fails, JVM may unload
-// the library, while CppException needs its code (getMessage(), finalize()).
+// the library, while CppException needs its code (getMessage(), release()).
 
 void set_pending_exception(std::exception_ptr p, bool native = true) noexcept;
 

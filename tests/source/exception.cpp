@@ -1,8 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <chrono>
 #include <concepts>
 #include <exception>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -142,6 +144,40 @@ TEST_CASE("Java exception: what() is fallback if toString() fails", "[exception]
 	CHECK_THROWS_WITH((test_class::call_static_method<"throwThrowingToString", void()>()), "unknown Java exception");
 	CHECK_THROWS_WITH((test_class::call_static_method<"throwNullToString", void()>()), "unknown Java exception");
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
+}
+
+TEST_CASE("C++ exception is released when CppException is garbage collected", "[exception]")
+{
+	struct tracked_error : std::runtime_error
+	{
+		tracked_error(std::shared_ptr<int> t) : std::runtime_error("tracked"), token(std::move(t)) {}
+		std::shared_ptr<int> token;
+	};
+
+	auto token = std::make_shared<int>(0);
+	std::weak_ptr<int> released = token;
+
+	{
+		jni::local_frame frame(16);
+
+		try
+		{
+			throw tracked_error(std::move(token));
+		}
+		catch (...)
+		{
+			auto e = jni::cpp_exception::new_object(std::current_exception());
+			CHECK_THAT(std::string(e->call_method<"getMessage", jni::ref<jni::string>()>()), Catch::Matchers::EndsWith("tracked_error: tracked"));
+		}
+	}
+
+	for (int i = 0; i < 100 && !released.expired(); ++i)
+	{
+		jni::object<"java/lang/System">::call_static_method<"gc", void()>();
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	CHECK(released.expired());
 }
 
 TEST_CASE("exception from constructor", "[exception]")

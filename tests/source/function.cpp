@@ -1,10 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <thread>
 #include <scapix/jni/java_exception.h>
 #include <scapix/jni/native_method.h>
+#include <scapix/jni/local_frame.h>
 #include <scapix/jni/cpp_function.h>
 
 namespace jni = scapix::jni;
@@ -101,6 +104,31 @@ TEST_CASE("function: different C++ signatures share Java class", "[function]")
 
 	REQUIRE(g2.target<add_number>());
 	CHECK(g2(number{ 1 }) == 22);
+}
+
+TEST_CASE("function: C++ function is released when Java object is garbage collected", "[function]")
+{
+	register_natives();
+
+	auto token = std::make_shared<int>(0);
+	std::weak_ptr<int> released = token;
+
+	{
+		jni::local_frame frame(16);
+
+		std::function<jint(jint)> f = [token](jint v) { return v; };
+		token.reset();
+
+		CHECK(jni::convert_jni<jni::ref<int_function>>(std::move(f)));
+	}
+
+	for (int i = 0; i < 100 && !released.expired(); ++i)
+	{
+		jni::object<"java/lang/System">::call_static_method<"gc", void()>();
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	CHECK(released.expired());
 }
 
 TEST_CASE("function: null", "[function]")

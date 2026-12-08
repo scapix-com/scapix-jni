@@ -10,12 +10,24 @@ public final class CppException extends java.lang.RuntimeException
 {
 	private long ptr;
 
-	private CppException(long p) { ptr = p; }
+	// Cleanup owns p once registered.
 
-	@SuppressWarnings({"deprecation","removal"})
-	@Override
-	protected native void finalize();
+	private CppException(long p)
+	{
+		new Release(this, p);
+		ptr = p;
+	}
 
 	@Override
 	public native String getMessage();
+
+	private static native void release(long ptr);
+
+	private static final class Release extends Cleanup
+	{
+		Release(CppException exception, long p) { super(exception, p); }
+
+		@Override
+		void clean(long p) { CppException.release(p); }
+	}
 }
