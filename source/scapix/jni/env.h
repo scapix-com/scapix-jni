@@ -45,49 +45,91 @@ inline JavaVM* jvm() noexcept
 
 /*
 
-env_ptr is trivially destructible, so reading it is a plain TLS load.
+env_ptr and attached are trivially destructible, so accessing them is a plain TLS access.
 
-thread_env detaches the thread on exit. Being a thread_local with a destructor,
-every access to it goes through a TLS init guard, so it is only touched (via addr())
-where JNIEnv is obtained from the JVM: get_env(), attach_current_thread*(), create_vm().
+A thread attached by us (attach_current_thread*() on a thread that was not attached yet, or create_vm())
+is detached on exit. Threads attached by the JVM (Java threads) or by other code are not ours to detach.
+
+thread_detach is a block-scope thread_local, so its destructor is registered on first set_attached()
+in each thread, on all platforms. A namespace-scope thread_local with a destructor would need
+a TLS init guard on every access, and on Windows would be initialized in every thread.
 
 */
 
 inline constinit thread_local JNIEnv* env_ptr = nullptr;
+inline constinit thread_local bool attached = false;
 
-struct thread_env
+inline env_addr env_ptr_addr() noexcept
 {
-	~thread_env()
-	{
-		if (env_ptr && jvm())
-			jvm()->DetachCurrentThread();
-	}
+	return { &env_ptr };
+}
 
-	env_addr addr() noexcept { return { &env_ptr }; }
+struct thread_detach
+{
+	~thread_detach()
+	{
+		if (attached && jvm())
+		{
+			jvm()->DetachCurrentThread();
+
+			// later thread exit code must not use stale JNIEnv
+			env_ptr = nullptr;
+			attached = false;
+		}
+	}
 };
 
-inline thread_local thread_env env_;
+inline void set_attached() noexcept
+{
+	attached = true;
+	[[maybe_unused]] static thread_local thread_detach detach;
+}
 
 } // namespace detail
 
 inline jint get_env(jint version = JNI_VERSION_1_6) noexcept
 {
-	return detail::jvm()->GetEnv(detail::env_.addr(), version);
+	return detail::jvm()->GetEnv(detail::env_ptr_addr(), version);
 }
+
+// AttachCurrentThread*() on an already attached thread is a no-op: don't take ownership.
 
 inline jint attach_current_thread(JavaVMAttachArgs* args = nullptr) noexcept
 {
-	return detail::jvm()->AttachCurrentThread(detail::env_.addr(), args);
+	if (get_env() == JNI_OK)
+		return JNI_OK;
+
+	jint r = detail::jvm()->AttachCurrentThread(detail::env_ptr_addr(), args);
+
+	if (r == JNI_OK)
+		detail::set_attached();
+
+	return r;
 }
 
 inline jint attach_current_thread_as_daemon(JavaVMAttachArgs* args = nullptr) noexcept
 {
-	return detail::jvm()->AttachCurrentThreadAsDaemon(detail::env_.addr(), args);
+	if (get_env() == JNI_OK)
+		return JNI_OK;
+
+	jint r = detail::jvm()->AttachCurrentThreadAsDaemon(detail::env_ptr_addr(), args);
+
+	if (r == JNI_OK)
+		detail::set_attached();
+
+	return r;
 }
+
+// Detaches only a thread attached by us, so attach_current_thread*() and detach_current_thread()
+// can be safely paired on a thread attached by the JVM (Java thread) or by other code.
 
 inline jint detach_current_thread() noexcept
 {
+	if (!detail::attached)
+		return JNI_OK;
+
 	detail::env_ptr = nullptr;
+	detail::attached = false;
 	return detail::jvm()->DetachCurrentThread();
 }
 

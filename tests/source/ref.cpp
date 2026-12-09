@@ -229,3 +229,49 @@ TEST_CASE("native thread is attached automatically", "[thread]")
 	CHECK(attached);
 	CHECK(app_class_found);
 }
+
+TEST_CASE("native thread attached by us is detached on exit", "[thread]")
+{
+	using java_lang_thread = jni::object<"java/lang/Thread">;
+
+	jni::global_ref<java_lang_thread> java_thread;
+	bool owned = false;
+
+	std::thread([&]
+	{
+		java_thread = java_lang_thread::call_static_method<"currentThread", jni::ref<java_lang_thread>()>();
+		owned = jni::detail::attached;
+	}).join();
+
+	REQUIRE(java_thread);
+	CHECK(owned);
+	CHECK_FALSE(java_thread->call_method<"isAlive", jboolean()>());
+}
+
+TEST_CASE("native thread attached by other code is not taken over", "[thread]")
+{
+	jint attach_result = JNI_ERR;
+	jint detach_result = JNI_ERR;
+	bool owned = true;
+	bool still_attached = false;
+
+	std::thread([&]
+	{
+		JNIEnv* env = nullptr;
+
+		if (jni::detail::jvm()->AttachCurrentThread(jni::detail::env_addr{ &env }, nullptr) != JNI_OK)
+			return;
+
+		attach_result = jni::attach_current_thread();
+		owned = jni::detail::attached;
+		detach_result = jni::detach_current_thread();
+		still_attached = jni::get_env() == JNI_OK;
+
+		jni::detail::jvm()->DetachCurrentThread();
+	}).join();
+
+	CHECK(attach_result == JNI_OK);
+	CHECK_FALSE(owned);
+	CHECK(detach_result == JNI_OK);
+	CHECK(still_attached);
+}

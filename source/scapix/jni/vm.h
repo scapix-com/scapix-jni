@@ -16,11 +16,12 @@ namespace scapix::jni {
 
 inline void create_vm(JavaVMInitArgs* args)
 {
-	auto r = JNI_CreateJavaVM(&detail::jvm_ptr, detail::env_.addr(), args);
+	auto r = JNI_CreateJavaVM(&detail::jvm_ptr, detail::env_ptr_addr(), args);
 
 	if (r != JNI_OK)
 		throw error("JNI_CreateJavaVM failed: " + std::to_string(r));
 
+	detail::set_attached();
 	detail::init();
 }
 
@@ -30,6 +31,7 @@ inline jint destroy_vm() noexcept
 
 	detail::jvm_ptr = nullptr;
 	detail::env_ptr = nullptr;
+	detail::attached = false;
 
 	return r;
 }
