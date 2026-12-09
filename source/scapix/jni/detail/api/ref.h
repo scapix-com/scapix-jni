@@ -49,12 +49,6 @@ struct ref<scope::weak>
 	static void delete_ref(jobject h) noexcept { detail::env()->DeleteWeakGlobalRef(h); }
 };
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#define SCAPIX_JNI_NOINLINE __declspec(noinline)
-#else
-#define SCAPIX_JNI_NOINLINE __attribute__((noinline))
-#endif
-
 // Out of line, so ref<T, scope::generic> destructor is small enough to be inlined everywhere:
 // destroying non-owning (or moved from) ref costs a compare, or nothing when scope is known.
 

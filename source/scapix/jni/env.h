@@ -9,6 +9,12 @@
 
 #include <jni.h>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#define SCAPIX_JNI_NOINLINE __declspec(noinline)
+#else
+#define SCAPIX_JNI_NOINLINE __attribute__((noinline))
+#endif
+
 namespace scapix::jni {
 namespace detail {
 
@@ -135,12 +141,21 @@ inline jint detach_current_thread() noexcept
 
 namespace detail {
 
+// Out of line, so env() is small enough to be inlined everywhere (MSVC doesn't inline it otherwise):
+// TLS load and test, with attach as a tail call.
+
+SCAPIX_JNI_NOINLINE inline JNIEnv* attach_slow() noexcept
+{
+	attach_current_thread();
+	return env_ptr;
+}
+
 inline JNIEnv* env() noexcept
 {
 #ifdef SCAPIX_JNI_AUTO_ATTACH_THREAD
 
 	if (!env_ptr) [[unlikely]]
-		attach_current_thread();
+		return attach_slow();
 
 #endif
 
