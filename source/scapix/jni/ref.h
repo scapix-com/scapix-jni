@@ -211,21 +211,8 @@ public:
 
 	~ref()
 	{
-		if (handle())
-		{
-			if (scope_ == scope::local)
-			{
-				detail::api::ref<scope::local>::delete_ref(handle());
-			}
-			else if (scope_ == scope::global)
-			{
-				detail::api::ref<scope::global>::delete_ref(handle());
-			}
-			else if (scope_ == scope::weak)
-			{
-				detail::api::ref<scope::weak>::delete_ref(handle());
-			}
-		}
+		if (handle() && scope_ != scope::generic)
+			detail::api::delete_ref(handle(), scope_);
 	}
 
 	ref& operator = (const ref& r) noexcept
