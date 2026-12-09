@@ -99,7 +99,7 @@ namespace detail {
 template <typename JniR, typename R, typename F>
 native_param_type<JniR> invoke_native(JNIEnv* env, F&& f)
 {
-	env_.ptr = env;
+	env_ptr = env;
 
 	try
 	{

@@ -43,17 +43,27 @@ inline JavaVM* jvm() noexcept
 	return jvm_ptr;
 }
 
+/*
+
+env_ptr is trivially destructible, so reading it is a plain TLS load.
+
+thread_env detaches the thread on exit. Being a thread_local with a destructor,
+every access to it goes through a TLS init guard, so it is only touched (via addr())
+where JNIEnv is obtained from the JVM: get_env(), attach_current_thread*(), create_vm().
+
+*/
+
+inline constinit thread_local JNIEnv* env_ptr = nullptr;
+
 struct thread_env
 {
 	~thread_env()
 	{
-		if (ptr && jvm())
+		if (env_ptr && jvm())
 			jvm()->DetachCurrentThread();
 	}
 
-	env_addr addr() noexcept { return { &ptr }; }
-
-	JNIEnv* ptr = nullptr;
+	env_addr addr() noexcept { return { &env_ptr }; }
 };
 
 inline thread_local thread_env env_;
@@ -77,7 +87,7 @@ inline jint attach_current_thread_as_daemon(JavaVMAttachArgs* args = nullptr) no
 
 inline jint detach_current_thread() noexcept
 {
-	detail::env_.ptr = nullptr;
+	detail::env_ptr = nullptr;
 	return detail::jvm()->DetachCurrentThread();
 }
 
@@ -87,12 +97,12 @@ inline JNIEnv* env() noexcept
 {
 #ifdef SCAPIX_JNI_AUTO_ATTACH_THREAD
 
-	if (!env_.ptr) [[unlikely]]
+	if (!env_ptr) [[unlikely]]
 		attach_current_thread();
 
 #endif
 
-	return env_.ptr;
+	return env_ptr;
 }
 
 } // namespace detail

@@ -29,7 +29,7 @@ inline jint destroy_vm() noexcept
 	auto r = detail::jvm()->DestroyJavaVM();
 
 	detail::jvm_ptr = nullptr;
-	detail::env_.ptr = nullptr;
+	detail::env_ptr = nullptr;
 
 	return r;
 }
