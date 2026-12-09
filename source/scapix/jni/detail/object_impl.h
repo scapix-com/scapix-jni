@@ -7,6 +7,7 @@
 #ifndef SCAPIX_JNI_DETAIL_OBJECT_IMPL_H
 #define SCAPIX_JNI_DETAIL_OBJECT_IMPL_H
 
+#include <atomic>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -21,6 +22,36 @@
 #include <scapix/jni/element.h>
 
 namespace scapix::jni::detail {
+
+/*
+
+Cache of class object and method/field IDs.
+
+Fast path is one (acquire) load and test, small enough to be inlined everywhere: no guard of function-local static
+(on Windows, a TLS access and compare on every call). Cache is constant initialized, so it has no guard either.
+
+Slow path is out of line. It may run concurrently in several threads: init() must return the same value each time.
+
+*/
+
+template <typename T, typename Init>
+SCAPIX_JNI_NOINLINE T cache_init(std::atomic<T>& cache, Init init)
+{
+	T value = init();
+	cache.store(value, std::memory_order_release);
+	return value;
+}
+
+template <typename T, typename Init>
+inline T cached(std::atomic<T>& cache, Init init)
+{
+	T value = cache.load(std::memory_order_acquire);
+
+	if (!value) [[unlikely]]
+		value = cache_init(cache, init);
+
+	return value;
+}
 
 template <fixed_string ClassName>
 class object_impl
@@ -248,61 +279,69 @@ inline ref<object<"java/lang/reflect/Field">> object_impl<ClassName>::to_reflect
 template <fixed_string ClassName>
 inline ref<class_> object_impl<ClassName>::class_object()
 {
+	static constinit std::atomic<jclass> cache = nullptr;
+
+	// Global reference is created once (by function-local static), never deleted.
+
+	return ref<class_>(cached(cache, []
+	{
 
 #ifdef SCAPIX_JNI_CACHE_CLASS_LOADER
 
-	// Java platform classes are always found by FindClass(), and class_loader itself uses
-	// java/lang/Thread, java/lang/ClassLoader and java/lang/Class to load other classes.
+		// Java platform classes are always found by FindClass(), and class_loader itself uses
+		// java/lang/Thread, java/lang/ClassLoader and java/lang/Class to load other classes.
 
-	if constexpr (std::string_view(ClassName).starts_with("java/"))
-	{
-		static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
-		return cls;
-	}
-	else
-	{
-		static const immortal<global_ref<class_>> cls(class_loader::find_class(ClassName.replaced('/', '.')));
-		return cls;
-	}
+		if constexpr (std::string_view(ClassName).starts_with("java/"))
+		{
+			static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
+			return cls.handle();
+		}
+		else
+		{
+			static const immortal<global_ref<class_>> cls(class_loader::find_class(ClassName.replaced('/', '.')));
+			return cls.handle();
+		}
 
 #else
 
-	static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
-	return cls;
+		static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
+		return cls.handle();
 
 #endif
+
+	}));
 }
 
 template <fixed_string ClassName>
 template <fixed_string Name, fixed_string Signature>
 inline jmethodID object_impl<ClassName>::method_id()
 {
-	static const jmethodID id(class_object()->get_method_id(Name, Signature));
-	return id;
+	static constinit std::atomic<jmethodID> cache = nullptr;
+	return cached(cache, [] { return class_object()->get_method_id(Name, Signature); });
 }
 
 template <fixed_string ClassName>
 template <fixed_string Name, fixed_string Signature>
 inline jmethodID object_impl<ClassName>::static_method_id()
 {
-	static const jmethodID id(class_object()->get_static_method_id(Name, Signature));
-	return id;
+	static constinit std::atomic<jmethodID> cache = nullptr;
+	return cached(cache, [] { return class_object()->get_static_method_id(Name, Signature); });
 }
 
 template <fixed_string ClassName>
 template <fixed_string Name, fixed_string Signature>
 inline jfieldID object_impl<ClassName>::field_id()
 {
-	static const jfieldID id(class_object()->get_field_id(Name, Signature));
-	return id;
+	static constinit std::atomic<jfieldID> cache = nullptr;
+	return cached(cache, [] { return class_object()->get_field_id(Name, Signature); });
 }
 
 template <fixed_string ClassName>
 template <fixed_string Name, fixed_string Signature>
 inline jfieldID object_impl<ClassName>::static_field_id()
 {
-	static const jfieldID id(class_object()->get_static_field_id(Name, Signature));
-	return id;
+	static constinit std::atomic<jfieldID> cache = nullptr;
+	return cached(cache, [] { return class_object()->get_static_field_id(Name, Signature); });
 }
 
 } // namespace scapix::jni::detail

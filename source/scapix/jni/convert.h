@@ -8,6 +8,7 @@
 #define SCAPIX_JNI_CONVERT_H
 
 #include <algorithm>
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -110,8 +111,15 @@ struct convert_string
 
 	static ref<charset> utf8_charset()
 	{
-		static const immortal<global_ref<charset>> ch = standard_charsets::get_static_field<"UTF_8", ref<charset>>();
-		return ch;
+		static constinit std::atomic<jobject> cache = nullptr;
+
+		// Global reference is created once (by function-local static), never deleted.
+
+		return ref<charset>(detail::cached(cache, []
+		{
+			static const immortal<global_ref<charset>> ch = standard_charsets::get_static_field<"UTF_8", ref<charset>>();
+			return ch.handle();
+		}));
 	}
 
 	static std::string cpp(ref<string> obj)
