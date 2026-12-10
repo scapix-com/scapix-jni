@@ -18,7 +18,7 @@
 #include <scapix/jni/object.h>
 #include <scapix/jni/lock.h>
 #include <scapix/jni/detail/api/string.h>
-#include <scapix/jni/detail/config.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni {
 

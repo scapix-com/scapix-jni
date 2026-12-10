@@ -20,7 +20,7 @@
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/api/type.h>
 #include <scapix/jni/detail/api/array.h>
-#include <scapix/jni/detail/config.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni {
 

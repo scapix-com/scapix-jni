@@ -1,11 +1,11 @@
 /*
-	scapix/jni/detail/config.h
+	scapix/jni/config.h
 
 	Copyright (c) 2019-2026 Boris Rasin (boris@scapix.com)
 */
 
-#ifndef SCAPIX_JNI_DETAIL_CONFIG_H
-#define SCAPIX_JNI_DETAIL_CONFIG_H
+#ifndef SCAPIX_JNI_CONFIG_H
+#define SCAPIX_JNI_CONFIG_H
 
 /*
 
@@ -123,4 +123,4 @@ Cygwin uses Windows JVM, but does not define _WIN32.
 #pragma deprecated("SCAPIX_JNI_CLASS_PATH_SEPARATOR")
 #endif
 
-#endif // SCAPIX_JNI_DETAIL_CONFIG_H
+#endif // SCAPIX_JNI_CONFIG_H

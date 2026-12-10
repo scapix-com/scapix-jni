@@ -8,7 +8,7 @@
 #define SCAPIX_JNI_DETAIL_API_REF_H
 
 #include <scapix/jni/env.h>
-#include <scapix/jni/detail/config.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni::detail::api {
 

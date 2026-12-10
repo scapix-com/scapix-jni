@@ -21,7 +21,7 @@
 #include <scapix/jni/fwd/array.h>
 #include <scapix/jni/fwd/ref.h>
 #include <scapix/jni/fwd/convert.h>
-#include <scapix/jni/detail/config.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni {
 

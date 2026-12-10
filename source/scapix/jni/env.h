@@ -8,7 +8,7 @@
 #define SCAPIX_JNI_ENV_H
 
 #include <jni.h>
-#include <scapix/jni/detail/config.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni {
 namespace detail {
