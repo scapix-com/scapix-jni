@@ -8,12 +8,7 @@
 #define SCAPIX_JNI_ENV_H
 
 #include <jni.h>
-
-#if defined(_MSC_VER) && !defined(__clang__)
-#define SCAPIX_JNI_NOINLINE __declspec(noinline)
-#else
-#define SCAPIX_JNI_NOINLINE __attribute__((noinline))
-#endif
+#include <scapix/jni/detail/config.h>
 
 namespace scapix::jni {
 namespace detail {

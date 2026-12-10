@@ -21,6 +21,7 @@
 #include <scapix/jni/fwd/array.h>
 #include <scapix/jni/fwd/ref.h>
 #include <scapix/jni/fwd/convert.h>
+#include <scapix/jni/detail/config.h>
 
 namespace scapix::jni {
 
@@ -56,7 +57,7 @@ Implementation for owning reference types: local_ref, global_ref, weak_ref.
 */
 
 template <typename T, scope Scope>
-class ref
+class SCAPIX_JNI_TRIVIAL_ABI ref
 {
 public:
 
@@ -170,7 +171,7 @@ When owning semantics is required, use local_ref, global_ref or weak_ref explici
 */
 
 template <typename T>
-class ref<T, scope::generic>
+class SCAPIX_JNI_TRIVIAL_ABI ref<T, scope::generic>
 {
 public:
 
