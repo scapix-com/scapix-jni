@@ -109,12 +109,6 @@ foreach(option IN ITEMS SCAPIX_JNI_CACHE_CLASS_LOADER SCAPIX_JNI_AUTO_ATTACH_THR
     endif()
 endforeach()
 
-if(WIN32)
-    target_compile_definitions(scapix_jni PUBLIC SCAPIX_JNI_CLASS_PATH_SEPARATOR="\\x3b") # semicolon
-else()
-    target_compile_definitions(scapix_jni PUBLIC SCAPIX_JNI_CLASS_PATH_SEPARATOR=":")
-endif()
-
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS "source/*")
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${sources})
 target_sources(scapix_jni PRIVATE ${sources})

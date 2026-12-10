@@ -56,7 +56,7 @@ int main(int argc, char* argv[])
 {
 	JavaVMOption options[]
 	{
-		{ const_cast<char*>("-Djava.class.path=" SCAPIX_JNI_JAR_FILE SCAPIX_JNI_CLASS_PATH_SEPARATOR SCAPIX_JNI_TESTS_JAR_FILE) },
+		{ const_cast<char*>("-Djava.class.path=" SCAPIX_JNI_JAR_FILE SCAPIX_JNI_PATH_LIST_SEPARATOR SCAPIX_JNI_TESTS_JAR_FILE) },
 		{ const_cast<char*>("-Xcheck:jni") },
 	};
 
