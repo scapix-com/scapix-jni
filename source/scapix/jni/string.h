@@ -18,6 +18,7 @@
 #include <scapix/jni/object.h>
 #include <scapix/jni/lock.h>
 #include <scapix/jni/detail/api/string.h>
+#include <scapix/jni/detail/config.h>
 
 namespace scapix::jni {
 
@@ -26,7 +27,7 @@ namespace scapix::jni {
 // Char is jchar (UTF-16) or char (JNI modified UTF-8).
 
 template <typename Char, lock Lock>
-class string_chars : public std::span<const Char>
+class SCAPIX_JNI_GSL_OWNER(Char) string_chars : public std::span<const Char>
 {
 	static_assert(!std::same_as<Char, char> || Lock != lock::critical, "Unsupported parameter combination: <char, critical>");
 

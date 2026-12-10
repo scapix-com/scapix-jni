@@ -43,6 +43,56 @@ Define as empty to disable.
 
 /*
 
+SCAPIX_JNI_LIFETIMEBOUND
+
+Result borrows from the annotated parameter (or from *this, after member function declarator),
+so result outliving it is diagnosed:
+
+	return s.handle(); // local_ref s: use release()
+
+Clang: -Wdangling, -Wreturn-stack-address, -Wdangling-field (enabled by default).
+MSVC: C26815, C26816, with /analyze /analyze:plugin EspXEngine.dll.
+
+Used where non-owning ref or raw handle borrows the handle of a ref that may own it
+(ref<> may own too: by-value ref<> parameter owns a temporary passed to it).
+
+Define as empty to disable.
+
+*/
+
+#ifndef SCAPIX_JNI_LIFETIMEBOUND
+#if defined(__has_cpp_attribute) && __has_cpp_attribute(clang::lifetimebound)
+#define SCAPIX_JNI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif defined(__has_cpp_attribute) && __has_cpp_attribute(msvc::lifetimebound)
+#define SCAPIX_JNI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define SCAPIX_JNI_LIFETIMEBOUND
+#endif
+#endif
+
+/*
+
+SCAPIX_JNI_GSL_OWNER(T)
+
+Clang: views released on destruction (array_elements, string_chars) are owners of their elements,
+so std::span made from a temporary one is diagnosed (-Wdangling-gsl):
+
+	std::span<const jint> s = arr->elements(); // released at the end of the full-expression
+
+Define as empty to disable.
+
+*/
+
+#ifndef SCAPIX_JNI_GSL_OWNER
+#if defined(__has_cpp_attribute) && __has_cpp_attribute(gsl::Owner)
+#define SCAPIX_JNI_GSL_OWNER(T) [[gsl::Owner(T)]]
+#else
+#define SCAPIX_JNI_GSL_OWNER(T)
+#endif
+#endif
+
+/*
+
 SCAPIX_JNI_PATH_LIST_SEPARATOR
 
 Separator of path list entries (java.io.File.pathSeparator): java.class.path, java.library.path, etc.

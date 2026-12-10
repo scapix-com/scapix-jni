@@ -9,11 +9,12 @@
 
 #include <utility>
 #include <scapix/jni/ref.h>
+#include <scapix/jni/detail/config.h>
 
 namespace scapix::jni {
 
 template <typename T, typename Y, scope Scope>
-inline ref<T> static_pointer_cast(const ref<Y, Scope>& r)
+inline ref<T> static_pointer_cast(const ref<Y, Scope>& r SCAPIX_JNI_LIFETIMEBOUND)
 {
 	return ref<T>(r.handle());
 }

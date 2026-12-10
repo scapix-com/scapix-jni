@@ -117,14 +117,14 @@ public:
 	}
 
 	arrow_proxy<element_type> operator -> () const noexcept { return arrow_proxy<element_type>(get()); }
-	element_type operator * () const noexcept { return get(); }
+	element_type operator * () const noexcept SCAPIX_JNI_LIFETIMEBOUND { return element_type{ handle() }; } // not get(): MSVC /analyze false positive (C26816)
 
 	auto operator [] (jsize i) const requires object_array<T> { return get()[i]; }
 
 	explicit operator bool() const noexcept { return handle() != nullptr; }
-	element_type get() const noexcept { return element_type{ handle() }; }
+	element_type get() const noexcept SCAPIX_JNI_LIFETIMEBOUND { return element_type{ handle() }; }
 
-	auto handle() const noexcept
+	auto handle() const noexcept SCAPIX_JNI_LIFETIMEBOUND
 	{
 		return static_cast<handle_type>(handle_);
 	}
@@ -186,10 +186,10 @@ public:
 
 	explicit(!std::is_same_v<ref, ref<>>) ref(jobject h) noexcept : handle_(h), scope_(scope::generic) {}
 
-	ref(const ref& r) noexcept : handle_(r.handle()), scope_(scope::generic) {}
+	ref(const ref& r SCAPIX_JNI_LIFETIMEBOUND) noexcept : handle_(r.handle()), scope_(scope::generic) {}
 
 	template <object_convertible_to<element_type> Y, scope S>
-	ref(const ref<Y, S>& r) noexcept : handle_(r.handle()), scope_(scope::generic) {}
+	ref(const ref<Y, S>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept : handle_(r.handle()), scope_(scope::generic) {}
 
 	ref(ref&& r) noexcept : handle_(r.release()), scope_(r.get_scope()) {}
 
@@ -243,14 +243,14 @@ public:
 	}
 
 	arrow_proxy<element_type> operator -> () const noexcept { return arrow_proxy<element_type>(get()); }
-	element_type operator * () const noexcept { return get(); }
+	element_type operator * () const noexcept SCAPIX_JNI_LIFETIMEBOUND { return element_type{ handle() }; } // not get(): MSVC /analyze false positive (C26816)
 
 	auto operator [] (jsize i) const requires object_array<T> { return get()[i]; }
 
 	explicit operator bool() const noexcept { return handle() != nullptr; }
-	element_type get() const noexcept { return element_type{ handle() }; }
+	element_type get() const noexcept SCAPIX_JNI_LIFETIMEBOUND { return element_type{ handle() }; }
 
-	auto handle() const noexcept
+	auto handle() const noexcept SCAPIX_JNI_LIFETIMEBOUND
 	{
 		return static_cast<handle_type>(handle_);
 	}

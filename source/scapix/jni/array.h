@@ -20,6 +20,7 @@
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/api/type.h>
 #include <scapix/jni/detail/api/array.h>
+#include <scapix/jni/detail/config.h>
 
 namespace scapix::jni {
 
@@ -172,7 +173,7 @@ private:
 
 template <typename T, lock Lock>
 	requires primitive<std::remove_const_t<T>>
-class array_elements : public std::span<T>
+class SCAPIX_JNI_GSL_OWNER(T) array_elements : public std::span<T>
 {
 	using span = std::span<T>;
 	using api = detail::api::array<typename span::value_type, Lock>;

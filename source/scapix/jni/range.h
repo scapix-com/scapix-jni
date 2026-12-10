@@ -67,7 +67,7 @@ public:
 	range_iterator(range_iterator&&) = default;
 	range_iterator& operator = (range_iterator&&) = default;
 
-	reference operator * () const noexcept { return current; }
+	reference operator * () const noexcept { return current; } // not SCAPIX_JNI_LIFETIMEBOUND: MSVC /analyze false positive in range-for (C26815)
 
 	range_iterator& operator ++ ()
 	{
