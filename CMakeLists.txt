@@ -120,7 +120,18 @@ if(NOT ANDROID)
 
     target_link_libraries(scapix_jni PUBLIC JNI::JVM)
 
-    add_jar(scapix_jni_jar SOURCES ${java_sources} OUTPUT_NAME scapix_jni)
+    # Java 8 class files: loaded by any JVM since Java 8 and by Android, whichever JDK builds them.
+    # --release (JDK 9+) also restricts code to Java 8 API. -Xlint:-options: JDK 21+ warns that release 8 is obsolete.
+    # block(): flags apply to this jar only.
+
+    block()
+        if(Java_VERSION VERSION_GREATER_EQUAL 9)
+            list(APPEND CMAKE_JAVA_COMPILE_FLAGS --release 8 -Xlint:-options)
+        endif()
+
+        add_jar(scapix_jni_jar SOURCES ${java_sources} OUTPUT_NAME scapix_jni)
+    endblock()
+
     add_dependencies(scapix_jni scapix_jni_jar)
 
     get_target_property(scapix_jni_jar_file scapix_jni_jar JAR_FILE)
