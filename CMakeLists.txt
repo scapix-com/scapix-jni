@@ -129,7 +129,13 @@ if(NOT ANDROID)
             list(APPEND CMAKE_JAVA_COMPILE_FLAGS --release 8 -Xlint:-options)
         endif()
 
-        add_jar(scapix_jni_jar SOURCES ${java_sources} OUTPUT_NAME scapix_jni)
+        # META-INF/proguard: R8 and ProGuard keep rules, applied automatically when app is shrunk.
+
+        add_jar(scapix_jni_jar
+            SOURCES ${java_sources}
+            RESOURCES NAMESPACE "META-INF/proguard" "${CMAKE_CURRENT_SOURCE_DIR}/source/META-INF/proguard/scapix-jni.pro"
+            OUTPUT_NAME scapix_jni
+        )
     endblock()
 
     add_dependencies(scapix_jni scapix_jni_jar)
