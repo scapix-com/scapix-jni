@@ -114,7 +114,23 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${sources})
 target_sources(scapix_jni PRIVATE ${sources})
 
 file(GLOB_RECURSE java_sources CONFIGURE_DEPENDS "source/*.java")
-target_sources(scapix_jni INTERFACE ${java_sources})
+set(proguard_rules "${CMAKE_CURRENT_SOURCE_DIR}/source/META-INF/proguard/scapix-jni.pro")
+
+# SCAPIX_JNI_JAVA_SOURCES: Java sources of scapix_jni.jar (absolute paths).
+# SCAPIX_JNI_JAVA_SOURCE_DIR: their root directory (package com.scapix is in com/scapix).
+# SCAPIX_JNI_PROGUARD_RULES: their R8 and ProGuard keep rules (META-INF/proguard/scapix-jni.pro in scapix_jni.jar).
+#
+# For a project which compiles them into its own jar, instead of using scapix_jni.jar:
+#
+#   get_target_property(java_sources scapix::jni SCAPIX_JNI_JAVA_SOURCES)
+#   get_target_property(proguard_rules scapix::jni SCAPIX_JNI_PROGUARD_RULES)
+#   add_jar(app_jar SOURCES ${app_sources} ${java_sources} RESOURCES NAMESPACE "META-INF/proguard" "${proguard_rules}")
+
+set_target_properties(scapix_jni PROPERTIES
+    SCAPIX_JNI_JAVA_SOURCES "${java_sources}"
+    SCAPIX_JNI_JAVA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source"
+    SCAPIX_JNI_PROGUARD_RULES "${proguard_rules}"
+)
 
 if(NOT ANDROID)
 
@@ -133,7 +149,7 @@ if(NOT ANDROID)
 
         add_jar(scapix_jni_jar
             SOURCES ${java_sources}
-            RESOURCES NAMESPACE "META-INF/proguard" "${CMAKE_CURRENT_SOURCE_DIR}/source/META-INF/proguard/scapix-jni.pro"
+            RESOURCES NAMESPACE "META-INF/proguard" "${proguard_rules}"
             OUTPUT_NAME scapix_jni
         )
     endblock()
@@ -144,12 +160,6 @@ if(NOT ANDROID)
     target_compile_definitions(scapix_jni PUBLIC SCAPIX_JNI_JAR_FILE="${scapix_jni_jar_file}")
 
 endif()
-
-function(scapix_jni_source_group)
-    get_target_property(scapix_jni_dir scapix::jni SOURCE_DIR)
-    get_target_property(sources scapix::jni INTERFACE_SOURCES)
-    source_group(TREE "${scapix_jni_dir}/source" PREFIX "scapix-jni" FILES ${sources})
-endfunction()
 
 if(SCAPIX_JNI_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
