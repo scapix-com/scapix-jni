@@ -7,23 +7,22 @@
 #ifndef SCAPIX_JNI_DETAIL_API_ARRAY_H
 #define SCAPIX_JNI_DETAIL_API_ARRAY_H
 
-#include <scapix/jni/lock.h>
 #include <scapix/jni/detail/api/type.h>
 
 namespace scapix::jni::detail::api {
 
-template <typename T, lock Lock>
+template <typename T, bool Critical>
 struct array;
 
 template <typename T>
-struct array<T, lock::noncritical>
+struct array<T, false>
 {
 	static T* get_array_elements(handle_type_t<jni::array<T>> obj, jboolean* is_copy) { return type<T>::get_array_elements(obj, is_copy); }
 	static void release_array_elements(handle_type_t<jni::array<T>> obj, T* elems, jint mode) { type<T>::release_array_elements(obj, elems, mode); }
 };
 
 template <typename T>
-struct array<T, lock::critical>
+struct array<T, true>
 {
 	static T* get_array_elements(handle_type_t<jni::array<T>> obj, jboolean* is_copy) { return static_cast<T*>(env()->GetPrimitiveArrayCritical(obj, is_copy)); }
 	static void release_array_elements(handle_type_t<jni::array<T>> obj, T* elems, jint mode) { env()->ReleasePrimitiveArrayCritical(obj, elems, mode); }

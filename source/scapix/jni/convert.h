@@ -243,7 +243,7 @@ struct convert<ref<array<jboolean>>, std::vector<bool, A>>
 {
 	static std::vector<bool, A> cpp(ref<array<jboolean>> a)
 	{
-		auto e = a->elements<lock::critical>();
+		auto e = a->critical_elements();
 		return std::vector<bool, A>(e.begin(), e.end());
 	}
 
@@ -251,7 +251,7 @@ struct convert<ref<array<jboolean>>, std::vector<bool, A>>
 	{
 		const auto size = static_cast<jsize>(v.size());
 		auto a = array<jboolean>::new_array(size);
-		auto e = a->writable_elements<lock::critical>(size);
+		auto e = a->writable_critical_elements(size);
 		std::copy(v.begin(), v.end(), e.begin());
 		return a;
 	}

@@ -16,7 +16,6 @@
 #include <type_traits>
 #include <scapix/jni/object.h>
 #include <scapix/jni/ref.h>
-#include <scapix/jni/lock.h>
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/api/type.h>
 #include <scapix/jni/detail/api/array.h>
@@ -171,12 +170,12 @@ private:
 // Read-only view (T is const) is released without copying back (JNI_ABORT).
 // Writable view is released copying back (mode 0).
 
-template <typename T, lock Lock>
+template <typename T, bool Critical = false>
 	requires primitive<std::remove_const_t<T>>
 class SCAPIX_JNI_GSL_OWNER(T) array_elements : public std::span<T>
 {
 	using span = std::span<T>;
-	using api = detail::api::array<typename span::value_type, Lock>;
+	using api = detail::api::array<typename span::value_type, Critical>;
 
 	static constexpr jint release_mode = std::is_const_v<T> ? JNI_ABORT : 0;
 
@@ -256,30 +255,48 @@ public:
 	// Read-only access is the default: writes are requested explicitly, with writable_elements() or set_region().
 	// Constness of the array does not matter: like ref, array is a handle (shallow const).
 
-	template <lock Lock = lock::noncritical>
-	array_elements<const T, Lock> elements() const
+	array_elements<const T> elements() const
 	{
-		return array_elements<const T, Lock>(this->handle(), this->size());
+		return array_elements<const T>(this->handle(), this->size());
 	}
 
-	template <lock Lock = lock::noncritical>
-	array_elements<const T, Lock> elements(jsize size) const
+	array_elements<const T> elements(jsize size) const
 	{
 		assert(size >= 0 && size <= this->size());
-		return array_elements<const T, Lock>(this->handle(), size);
+		return array_elements<const T>(this->handle(), size);
 	}
 
-	template <lock Lock = lock::noncritical>
-	array_elements<T, Lock> writable_elements() const
+	array_elements<T> writable_elements() const
 	{
-		return array_elements<T, Lock>(this->handle(), this->size());
+		return array_elements<T>(this->handle(), this->size());
 	}
 
-	template <lock Lock = lock::noncritical>
-	array_elements<T, Lock> writable_elements(jsize size) const
+	array_elements<T> writable_elements(jsize size) const
 	{
 		assert(size >= 0 && size <= this->size());
-		return array_elements<T, Lock>(this->handle(), size);
+		return array_elements<T>(this->handle(), size);
+	}
+
+	array_elements<const T, true> critical_elements() const
+	{
+		return array_elements<const T, true>(this->handle(), this->size());
+	}
+
+	array_elements<const T, true> critical_elements(jsize size) const
+	{
+		assert(size >= 0 && size <= this->size());
+		return array_elements<const T, true>(this->handle(), size);
+	}
+
+	array_elements<T, true> writable_critical_elements() const
+	{
+		return array_elements<T, true>(this->handle(), this->size());
+	}
+
+	array_elements<T, true> writable_critical_elements(jsize size) const
+	{
+		assert(size >= 0 && size <= this->size());
+		return array_elements<T, true>(this->handle(), size);
 	}
 
 	// Copy buf.size() elements, starting at start, from the array to buf.

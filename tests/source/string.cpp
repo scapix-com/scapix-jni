@@ -115,8 +115,17 @@ TEST_CASE("string::chars", "[string]")
 
 	SECTION("critical")
 	{
-		auto chars = s->chars<jchar, jni::lock::critical>();
-		CHECK(to_u16(chars) == u"abc");
+		static_assert(std::is_same_v<decltype(s->critical_chars()), jni::string_chars<jchar, true>>);
+
+		{
+			auto chars = s->critical_chars();
+			CHECK(to_u16(chars) == u"abc");
+		}
+
+		// released first: critical_chars(2) asserts on length(), a JNI call not allowed in critical region
+
+		auto chars = s->critical_chars(2);
+		CHECK(to_u16(chars) == u"ab");
 	}
 
 	SECTION("partial")

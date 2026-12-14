@@ -16,7 +16,6 @@
 #include <span>
 #include <stdexcept>
 #include <scapix/jni/object.h>
-#include <scapix/jni/lock.h>
 #include <scapix/jni/detail/api/string.h>
 #include <scapix/jni/config.h>
 
@@ -26,13 +25,13 @@ namespace scapix::jni {
 // Does not keep the string alive.
 // Char is jchar (UTF-16) or char (JNI modified UTF-8).
 
-template <typename Char, lock Lock>
+template <typename Char, bool Critical = false>
 class SCAPIX_JNI_GSL_OWNER(Char) string_chars : public std::span<const Char>
 {
-	static_assert(!std::same_as<Char, char> || Lock != lock::critical, "Unsupported parameter combination: <char, critical>");
+	static_assert(!std::same_as<Char, char> || !Critical, "Unsupported parameter combination: <char, critical>");
 
 	using span = std::span<const Char>;
-	using api = detail::api::string<Char, Lock>;
+	using api = detail::api::string<Char, Critical>;
 
 public:
 
@@ -97,17 +96,28 @@ public:
 		return detail::api::string<Char>::length(handle());
 	}
 
-	template <typename Char = jchar, lock Lock = lock::noncritical>
-	string_chars<Char, Lock> chars() const
+	template <typename Char = jchar>
+	string_chars<Char> chars() const
 	{
-		return string_chars<Char, Lock>(handle(), length<Char>());
+		return string_chars<Char>(handle(), length<Char>());
 	}
 
-	template <typename Char = jchar, lock Lock = lock::noncritical>
-	string_chars<Char, Lock> chars(jsize size) const
+	template <typename Char = jchar>
+	string_chars<Char> chars(jsize size) const
 	{
 		assert(size >= 0 && size <= length<Char>());
-		return string_chars<Char, Lock>(handle(), size);
+		return string_chars<Char>(handle(), size);
+	}
+
+	string_chars<jchar, true> critical_chars() const
+	{
+		return string_chars<jchar, true>(handle(), length());
+	}
+
+	string_chars<jchar, true> critical_chars(jsize size) const
+	{
+		assert(size >= 0 && size <= length());
+		return string_chars<jchar, true>(handle(), size);
 	}
 
 	template <typename Char>

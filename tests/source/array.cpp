@@ -32,9 +32,10 @@ TEST_CASE("primitive array", "[array]")
 
 	SECTION("elements are read-only, writable_elements are writable")
 	{
-		static_assert(std::is_same_v<decltype(a->elements()), jni::array_elements<const jint, jni::lock::noncritical>>);
-		static_assert(std::is_same_v<decltype(a->writable_elements()), jni::array_elements<jint, jni::lock::noncritical>>);
-		static_assert(std::is_same_v<decltype(a->elements<jni::lock::critical>()), jni::array_elements<const jint, jni::lock::critical>>);
+		static_assert(std::is_same_v<decltype(a->elements()), jni::array_elements<const jint>>);
+		static_assert(std::is_same_v<decltype(a->writable_elements()), jni::array_elements<jint>>);
+		static_assert(std::is_same_v<decltype(a->critical_elements()), jni::array_elements<const jint, true>>);
+		static_assert(std::is_same_v<decltype(a->writable_critical_elements()), jni::array_elements<jint, true>>);
 	}
 
 	SECTION("new array is zero initialized")
@@ -70,8 +71,8 @@ TEST_CASE("primitive array", "[array]")
 
 	SECTION("abort() releases without writing back")
 	{
-		static_assert(can_abort<jni::array_elements<jint, jni::lock::noncritical>>);
-		static_assert(!can_abort<jni::array_elements<const jint, jni::lock::noncritical>>);
+		static_assert(can_abort<jni::array_elements<jint>>);
+		static_assert(!can_abort<jni::array_elements<const jint>>);
 
 		auto e = a->writable_elements();
 
@@ -101,13 +102,17 @@ TEST_CASE("primitive array", "[array]")
 	SECTION("critical elements")
 	{
 		{
-			auto e = a->writable_elements<jni::lock::critical>();
+			auto e = a->writable_critical_elements();
 			e[1] = 7;
 		}
 
 		jint value;
 		a->get_region(1, std::span(&value, 1));
 		CHECK(value == 7);
+
+		auto e = a->critical_elements(2);
+		CHECK(e.size() == 2);
+		CHECK(e[1] == 7);
 	}
 
 	SECTION("at() checks range")
