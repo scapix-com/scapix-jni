@@ -15,13 +15,13 @@
 namespace scapix::jni::detail::api {
 
 template <typename T, scope Scope>
-constexpr jobject call_param(const jni::ref<T, Scope>& v) noexcept
+constexpr jobject call_arg(const jni::ref<T, Scope>& v) noexcept
 {
 	return v.handle();
 }
 
 template <primitive T>
-constexpr T call_param(T v) noexcept
+constexpr T call_arg(T v) noexcept
 {
 	return v;
 }
@@ -35,25 +35,25 @@ struct call<R(Args...)>
 	static R method(jobject obj, jmethodID id, const Args&... args)
 	{
 		scoped_exception_check check;
-		return type<R>::call_method(obj, id, api::call_param(args)...);
+		return type<R>::call_method(obj, id, api::call_arg(args)...);
 	}
 
 	static R nonvirtual_method(jobject obj, jclass cls, jmethodID id, const Args&... args)
 	{
 		scoped_exception_check check;
-		return type<R>::call_nonvirtual_method(obj, cls, id, api::call_param(args)...);
+		return type<R>::call_nonvirtual_method(obj, cls, id, api::call_arg(args)...);
 	}
 
 	static R static_method(jclass cls, jmethodID id, const Args&... args)
 	{
 		scoped_exception_check check;
-		return type<R>::call_static_method(cls, id, api::call_param(args)...);
+		return type<R>::call_static_method(cls, id, api::call_arg(args)...);
 	}
 
 	template <typename T>
 	static local_ref<T> new_object(jclass cls, jmethodID id, const Args&... args)
 	{
-		return check_result<T>(env()->NewObject(cls, id, api::call_param(args)...));
+		return check_result<T>(env()->NewObject(cls, id, api::call_arg(args)...));
 	}
 };
 

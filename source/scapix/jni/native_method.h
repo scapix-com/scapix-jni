@@ -7,70 +7,20 @@
 #ifndef SCAPIX_JNI_NATIVE_METHOD_H
 #define SCAPIX_JNI_NATIVE_METHOD_H
 
-#include <cassert>
 #include <type_traits>
 #include <utility>
 #include <scapix/jni/fwd/native_method.h>
 #include <scapix/core/tuple.h>
 #include <scapix/core/remove_function_qualifiers.h>
 #include <scapix/core/fixed_string.h>
+#include <scapix/jni/type_traits.h>
+#include <scapix/jni/ref.h>
 #include <scapix/jni/convert.h>
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/exception.h>
 #include <scapix/jni/class.h>
 
 namespace scapix::jni {
-
-template <typename Jni, typename Cpp>
-struct param;
-
-template <primitive Jni, typename Cpp>
-struct param<Jni, Cpp>
-{
-	using Cpv = std::remove_reference_t<Cpp>;
-
-	static Jni jni(Cpp v) { return convert_jni<Jni>(v); }
-	static Cpv cpp(Jni v) { return convert_cpp<Cpp>(v); }
-};
-
-template <typename T, typename Cpp>
-struct param<ref<T>, Cpp>
-{
-	static jobject jni(Cpp&& v)
-	{
-		ref<T> res(std::move(v));
-
-		assert(res.get_scope() == scope::local || res.get_scope() == scope::generic);
-
-//      if (res.get_scope() == scope::global || res.get_scope() == scope::weak)
-//          return local_ref<>(res).release();
-
-		return res.release();
-	}
-
-	static ref<T> cpp(jobject v)
-	{
-		return ref<T>(v);
-	}
-};
-
-template <typename Jni>
-struct native_param_t;
-
-template <primitive_return_type Jni>
-struct native_param_t<Jni>
-{
-	using type = Jni;
-};
-
-template <typename T>
-struct native_param_t<ref<T>>
-{
-	using type = jobject;
-};
-
-template <typename T>
-using native_param_type = typename native_param_t<T>::type;
 
 template <function_pointer Func>
 struct jni_native_method
@@ -96,28 +46,89 @@ jni_native_method(const char*, const char*, Func) -> jni_native_method<Func>;
 
 namespace detail {
 
-template <typename JniR, typename R, typename F>
-native_param_type<JniR> invoke_native(JNIEnv* env, F&& f)
+/*
+
+JNI value types (ref<T>, primitives) in signatures of native functions called by the JVM.
+ref<T> itself can't be used there: it also holds its scope, so it is not layout compatible with jobject.
+
+Arguments are borrowed, results are owned (as local references), in both directions:
+
+               argument                        result
+C++ -> Java    api::call_arg(j)                native_result(std::move(j))
+Java -> C++    native_arg<J>(a)                local_ref<T>(h), in api::type<ref<T>>
+
+*/
+
+// native_t: ref<T> -> jobject, primitive -> itself, void -> void.
+
+template <typename J>
+struct native_type;
+
+template <primitive_return_type J>
+struct native_type<J>
+{
+	using type = J;
+};
+
+template <typename T>
+struct native_type<ref<T>>
+{
+	using type = jobject;
+};
+
+template <typename J>
+using native_t = typename native_type<J>::type;
+
+// Argument of native function: borrowed, JVM keeps ownership.
+
+template <typename J>
+J native_arg(native_t<J> a) noexcept
+{
+	return J(a);
+}
+
+// Result of native function: ownership passes to JVM, as local reference.
+
+template <primitive J>
+J native_result(J v) noexcept
+{
+	return v;
+}
+
+template <typename T, scope Scope>
+jobject native_result(ref<T, Scope>&& r) noexcept
+{
+	// Global or weak reference stays with r, which deletes it: JVM gets new local reference.
+
+	if (r.get_scope() == scope::global || r.get_scope() == scope::weak)
+		return local_ref<>(r).release();
+
+	// Local reference is deleted by JVM. Non-owning (scope::generic) reference is not ours to delete.
+
+	return r.release();
+}
+
+// Arguments: native type -> JNI value type (native_arg) -> C++ type (convert_cpp), in f.
+// Result: C++ type -> JNI value type (convert_jni) -> native type (native_result).
+
+template <typename JniR, typename F>
+native_t<JniR> invoke_native(JNIEnv* env, F&& f)
 {
 	env_ptr = env;
 
 	try
 	{
-		if constexpr (std::is_void_v<R>)
-		{
+		if constexpr (std::is_void_v<JniR>)
 			std::forward<F>(f)();
-		}
 		else
-		{
-			return param<JniR, R>::jni(std::forward<F>(f)());
-		}
+			return detail::native_result(convert_jni<JniR>(std::forward<F>(f)()));
 	}
 	catch (...)
 	{
 		set_pending_exception(std::current_exception());
 	}
 
-	if constexpr (!std::is_void_v<R>)
+	if constexpr (!std::is_void_v<JniR>)
 		return {};
 }
 
@@ -130,12 +141,12 @@ struct native_method_impl
 	template <typename JniR, typename ...JniArgs, typename R, typename ...Args, typename Class>
 	struct impl<JniR(JniArgs...), R(Class::*)(Args...)>
 	{
-		static native_param_type<JniR> func(JNIEnv* env, jobject thiz, native_param_type<JniArgs>... args)
+		static native_t<JniR> func(JNIEnv* env, jobject thiz, native_t<JniArgs>... args)
 		{
-			return invoke_native<JniR, R>(env, [&]
+			return invoke_native<JniR>(env, [&]
 			{
 				decltype(auto) obj = convert_this<Class>(ref<object<ClassName>>(thiz));
-				return (obj.*Info.method)(param<JniArgs, Args>::cpp(args)...);
+				return (obj.*Info.method)(convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
 			});
 		}
 	};
@@ -143,11 +154,11 @@ struct native_method_impl
 	template <typename JniR, typename ...JniArgs, typename R, typename ...Args>
 	struct impl<JniR(JniArgs...), R(Args...)>
 	{
-		static native_param_type<JniR> func(JNIEnv* env, jclass clazz, native_param_type<JniArgs>... args)
+		static native_t<JniR> func(JNIEnv* env, jclass clazz, native_t<JniArgs>... args)
 		{
-			return invoke_native<JniR, R>(env, [&]
+			return invoke_native<JniR>(env, [&]
 			{
-				return Info.method(param<JniArgs, Args>::cpp(args)...);
+				return Info.method(convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
 			});
 		}
 	};
@@ -155,11 +166,11 @@ struct native_method_impl
 	template <typename JniR, typename ...JniArgs, typename R, same_class_as<object<ClassName>> This, typename ...Args>
 	struct impl<JniR(JniArgs...), R(ref<This>, Args...)>
 	{
-		static native_param_type<JniR> func(JNIEnv* env, jobject thiz, native_param_type<JniArgs>... args)
+		static native_t<JniR> func(JNIEnv* env, jobject thiz, native_t<JniArgs>... args)
 		{
-			return invoke_native<JniR, R>(env, [&]
+			return invoke_native<JniR>(env, [&]
 			{
-				return Info.method(ref<This>(thiz), param<JniArgs, Args>::cpp(args)...);
+				return Info.method(ref<This>(thiz), convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
 			});
 		}
 	};
@@ -167,11 +178,11 @@ struct native_method_impl
 	template <typename JniR, typename ...JniArgs, typename R, same_class_as<class_> Class, typename ...Args>
 	struct impl<JniR(JniArgs...), R(ref<Class>, Args...)>
 	{
-		static native_param_type<JniR> func(JNIEnv* env, jclass clazz, native_param_type<JniArgs>... args)
+		static native_t<JniR> func(JNIEnv* env, jclass clazz, native_t<JniArgs>... args)
 		{
-			return invoke_native<JniR, R>(env, [&]
+			return invoke_native<JniR>(env, [&]
 			{
-				return Info.method(ref<class_>(clazz), param<JniArgs, Args>::cpp(args)...);
+				return Info.method(ref<class_>(clazz), convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
 			});
 		}
 	};

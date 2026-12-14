@@ -9,19 +9,24 @@
 #include <scapix/jni/native_method.h>
 #include <scapix/jni/local_frame.h>
 #include <scapix/jni/cpp_function.h>
+#include <scapix/jni/string.h>
 
 namespace jni = scapix::jni;
 
 // tests/java/com/scapix/test/IntFunction.java
+// tests/java/com/scapix/test/StringPredicate.java
 
 namespace function_test {
 
 using int_function = jni::functional_interface<"com/scapix/test/IntFunction", jint(jint)>;
 using int_function_impl = jni::cpp_function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
 
+using string_predicate = jni::functional_interface<"com/scapix/test/StringPredicate", jboolean(jni::ref<jni::string>), "test">;
+using string_predicate_impl = jni::cpp_function_impl<"com/scapix/test/StringPredicate", jboolean(jni::ref<jni::string>), "test">;
+
 void register_natives()
 {
-	static const bool registered = (int_function_impl::native_methods::register_natives(), true);
+	static const bool registered = (int_function_impl::native_methods::register_natives(), string_predicate_impl::native_methods::register_natives(), true);
 	(void)registered;
 }
 
@@ -129,6 +134,21 @@ TEST_CASE("function: C++ function is released when Java object is garbage collec
 	}
 
 	CHECK(released.expired());
+}
+
+TEST_CASE("function: reference argument is passed as is, not converted", "[function]")
+{
+	register_natives();
+
+	// Global: -Xcheck:jni rejects a local reference created outside the native method using it
+	// ("Bad global or local ref passed to JNI"; JDK before 21.0.3 crashes instead: JDK-8318737).
+
+	jni::global_ref<jni::string> s = jni::string::new_string_utf("text");
+
+	std::function<jboolean(jni::ref<jni::string>)> same = [&](jni::ref<jni::string> a) -> jboolean { return a == s; };
+	auto j = jni::convert_jni<jni::ref<string_predicate>>(same);
+
+	CHECK(j->call(s) == JNI_TRUE);
 }
 
 TEST_CASE("function: null", "[function]")

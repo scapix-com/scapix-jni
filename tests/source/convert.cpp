@@ -42,6 +42,19 @@ TEST_CASE("convert enum", "[convert]")
 	CHECK(round_trip<jni::object<"java/lang/Integer">>(color::green) == color::green);
 }
 
+TEST_CASE("convert ref to ref: same reference, not converted", "[convert]")
+{
+	jni::ref<jni::string> s = jni::string::new_string_utf("text");
+
+	CHECK(jni::convert_cpp<jni::ref<jni::string>>(s) == s);
+	CHECK(jni::convert_cpp<jni::ref<>>(s) == s);
+	CHECK(jni::convert_cpp<jni::local_ref<jni::string>>(s) == s);
+
+	CHECK(jni::convert_jni<jni::ref<jni::string>>(s) == s);
+	CHECK(jni::convert_jni<jni::ref<>>(s) == s);
+	CHECK(jni::convert_jni<jni::ref<jni::string>>(jni::global_ref<jni::string>(s)) == s);
+}
+
 TEST_CASE("convert std::shared_ptr", "[convert]")
 {
 	auto p = round_trip<jni::string>(std::make_shared<std::string>("shared"));

@@ -22,23 +22,35 @@ struct convert;
 template <typename Jni, typename Cpp>
 using convert_t = convert<remove_erased_t<std::remove_cvref_t<Jni>>, std::remove_cvref_t<Cpp>>;
 
+// ref to ref (same class, base class, or other scope) is not converted: the same reference is passed.
+
 template <typename Jni, typename Cpp>
 decltype(auto) convert_jni(Cpp&& cpp)
 {
-	return convert_t<Jni, Cpp>::jni(std::forward<Cpp>(cpp));
+	if constexpr (ref_type<std::remove_cvref_t<Jni>> && ref_type<std::remove_cvref_t<Cpp>>)
+		return std::remove_cvref_t<Jni>(std::forward<Cpp>(cpp));
+	else
+		return convert_t<Jni, Cpp>::jni(std::forward<Cpp>(cpp));
 }
 
 template <typename Cpp, typename Jni>
 	requires param_type<std::remove_cvref_t<Jni>>
 std::remove_cvref_t<Cpp> convert_cpp(Jni&& jni)
 {
-	// null check only for references: for primitives it is a wasted branch, and loses the sign of -0.0
+	if constexpr (ref_type<std::remove_cvref_t<Jni>> && ref_type<std::remove_cvref_t<Cpp>>)
+	{
+		return std::forward<Jni>(jni);
+	}
+	else
+	{
+		// null check only for references: for primitives it is a wasted branch, and loses the sign of -0.0
 
-	if constexpr (ref_type<std::remove_cvref_t<Jni>>)
-		if (!jni)
-			return {};
+		if constexpr (ref_type<std::remove_cvref_t<Jni>>)
+			if (!jni)
+				return {};
 
-	return convert_t<Jni, Cpp>::cpp(std::forward<Jni>(jni));
+		return convert_t<Jni, Cpp>::cpp(std::forward<Jni>(jni));
+	}
 }
 
 } // namespace scapix::jni

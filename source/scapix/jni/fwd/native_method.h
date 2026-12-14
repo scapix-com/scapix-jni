@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <scapix/core/type_traits.h>
+#include <scapix/core/function_traits.h>
 #include <scapix/core/fixed_string.h>
 #include <scapix/core/remove_function_qualifiers.h>
 #include <scapix/jni/type_traits.h>
@@ -54,6 +55,17 @@ struct prepend_ref_impl<R(Args...) noexcept>
 template <typename Signature, typename T>
 using prepend_ref = typename prepend_ref_impl<Signature>::template type<T>;
 
+// Result type of function type, function pointer or member function pointer (with any qualifiers).
+
+template <typename F>
+using function_result_t = typename function_traits<remove_function_qualifiers_t<member_pointer_type_t<std::remove_pointer_t<F>>>>::return_type;
+
+// Java method returns void if and only if C++ function does:
+// native method can't make up a result for Java, or silently discard C++ result.
+
+template <typename JniType, typename CppType>
+concept same_void_result = std::is_void_v<function_result_t<JniType>> == std::is_void_v<function_result_t<CppType>>;
+
 } // namespace detail
 
 template <typename CppType>
@@ -62,6 +74,7 @@ using deduce_signature = typename detail::deduce_signature<remove_function_quali
 // native_method_info
 
 template <method_type JniType, typename CppType, std::size_t N, bool AndroidCriticalNative = false>
+	requires detail::same_void_result<JniType, CppType>
 struct native_method_info
 {
 	using jni_type = JniType;

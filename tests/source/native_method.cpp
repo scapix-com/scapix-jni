@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 #include <scapix/jni/native_method.h>
@@ -100,6 +102,12 @@ bool is_even(jni::ref<jni::class_>, int v) { return v % 2 == 0; }
 enum class color : std::int32_t { red, green, blue };
 color next_color(jni::ref<jni::class_>, color c) { return color((std::int32_t(c) + 1) % 3); }
 
+// static, reference results: same reference, global_ref, weak_ref
+
+jni::ref<jni::string> identity(jni::ref<jni::class_>, jni::ref<jni::string> s) { return s; }
+jni::global_ref<> to_global(jni::ref<jni::class_>, jni::ref<> o) { return o; }
+jni::weak_ref<> to_weak(jni::ref<jni::class_>, jni::ref<> o) { return o; }
+
 // static, overloaded C++ functions
 
 jint twice(jint v) { return v * 2; }
@@ -164,6 +172,7 @@ constexpr auto m_counter_set = jni::native_method("counterSet", &counter::set);
 constexpr auto m_counter_get_noexcept = jni::native_method("counterGetNoexcept", &counter::get_noexcept);
 constexpr auto m_counter_throw = jni::native_method("counterThrow", &counter::fail);
 constexpr auto m_throw_java = jni::native_method("throwJava", &throw_java);
+constexpr auto m_identity = jni::native_method("identity", &identity);
 
 static_assert(check_info<m_add, jint(jint, jint), jint(*)(class_, jint, jint)>);
 static_assert(check_info<m_null_string, jstring_(), jstring_(*)(class_)>);
@@ -172,6 +181,7 @@ static_assert(check_info<m_set_static, void(jint), void(*)(class_, jint)>);
 static_assert(check_info<m_static_member, jint(jint), jint(*)(class_, jint)>);
 static_assert(check_info<m_plus_value, jint(jint), jint(*)(jni::ref<native_test>, jint)>);
 static_assert(check_info<m_greet, jstring_(jstring_), jstring_(*)(jni::ref<native_test>, jstring_)>);
+static_assert(check_info<m_identity, jstring_(jstring_), jstring_(*)(class_, jstring_)>);
 static_assert(check_info<m_counter_add, jint(jint), jint(counter::*)(jint)>);
 static_assert(check_info<m_counter_get, jint(), jint(counter::*)() const>);
 static_assert(check_info<m_counter_set, void(jint), void(counter::*)(jint) noexcept>);
@@ -218,6 +228,8 @@ constexpr auto m_describe_int = jni::native_method<jstring_(jint), std::string(i
 constexpr auto m_describe_double = jni::native_method<jstring_(jdouble), std::string(double)>("describeDouble", &describe);
 constexpr auto m_counter_format_int = jni::native_method<jstring_(jint), std::string(int) const>("counterFormatInt", &counter::format);
 constexpr auto m_counter_format_double = jni::native_method<jstring_(jdouble), std::string(double) const>("counterFormatDouble", &counter::format);
+constexpr auto m_to_global = jni::native_method<jni::ref<>(jni::ref<>), jni::global_ref<>(jni::ref<>)>("toGlobal", &to_global);
+constexpr auto m_to_weak = jni::native_method<jni::ref<>(jni::ref<>), jni::weak_ref<>(jni::ref<>)>("toWeak", &to_weak);
 
 static_assert(check_info<m_label_int, jstring_(jint), std::string(*)(int)>);
 static_assert(check_info<m_label_double, jstring_(jdouble), std::string(*)(double)>);
@@ -225,12 +237,28 @@ static_assert(check_info<m_describe_int, jstring_(jint), std::string(*)(class_, 
 static_assert(check_info<m_describe_double, jstring_(jdouble), std::string(*)(class_, double)>);
 static_assert(check_info<m_counter_format_int, jstring_(jint), std::string(counter::*)(int) const>);
 static_assert(check_info<m_counter_format_double, jstring_(jdouble), std::string(counter::*)(double) const>);
+static_assert(check_info<m_to_global, jni::ref<>(jni::ref<>), jni::global_ref<>(*)(class_, jni::ref<>)>);
+static_assert(check_info<m_to_weak, jni::ref<>(jni::ref<>), jni::weak_ref<>(*)(class_, jni::ref<>)>);
 
 // android_critical_native_method
 
 constexpr auto m_critical_add = jni::android_critical_native_method("criticalAdd", &critical_add);
 
 static_assert(check_info<m_critical_add, jint(jint, jint), jint(*)(jint, jint), true>);
+
+// Java method returns void if and only if C++ function does:
+// otherwise native method would return an uninitialized value to Java (or discard C++ result).
+
+template <typename JniType, typename CppType>
+concept valid_info = requires { typename jni::native_method_info<JniType, CppType, 1>; };
+
+static_assert(valid_info<jint(jint), jint(*)(class_, jint)>);
+static_assert(valid_info<void(jint), void(*)(class_, jint)>);
+static_assert(valid_info<jstring_(), std::string(counter::*)() const>);
+static_assert(!valid_info<jint(jint), void(*)(class_, jint)>);
+static_assert(!valid_info<jint(jint), void(*)(class_, jint) noexcept>);
+static_assert(!valid_info<jint(), void(counter::*)() const noexcept>);
+static_assert(!valid_info<void(jint), jint(*)(class_, jint)>);
 
 using natives = jni::native_methods
 <
@@ -241,6 +269,7 @@ using natives = jni::native_methods
 	m_set_static, m_get_static,
 	m_mul,
 	m_concat, m_concat_ref, m_range, m_sum, m_repeat, m_is_even, m_next_color,
+	m_identity, m_to_global, m_to_weak,
 	m_twice_int, m_twice_long, m_neg_int, m_neg_long,
 	m_label_int, m_label_double, m_describe_int, m_describe_double,
 	m_static_member,
@@ -440,6 +469,41 @@ TEST_CASE("native method: instance, C++ member function", "[native]")
 		CHECK(i.obj->call_method<"counterGet", jint()>() == 10);
 		CHECK(j.obj->call_method<"counterGet", jint()>() == 100);
 	}
+}
+
+TEST_CASE("native method: reference argument and result are passed as is, not converted", "[native]")
+{
+	register_natives();
+
+	auto s = jni::string::new_string_utf("text");
+	CHECK(native_test::call_static_method<"identity", jstring_(jstring_)>(s) == s);
+}
+
+// Owning result is returned to Java as a new local reference: global or weak reference is deleted, not leaked.
+
+TEST_CASE("native method: global_ref and weak_ref results", "[native]")
+{
+	register_natives();
+
+	using weak_reference = jni::object<"java/lang/ref/WeakReference">;
+
+	auto obj = jni::new_object<jni::object<>, void()>();
+	auto weak = jni::new_object<weak_reference, void(jni::ref<>)>(obj);
+
+	CHECK(native_test::call_static_method<"toGlobal", jni::ref<>(jni::ref<>)>(obj) == obj);
+	CHECK(native_test::call_static_method<"toWeak", jni::ref<>(jni::ref<>)>(obj) == obj);
+
+	obj.reset();
+
+	// Leaked global reference would keep the object alive.
+
+	for (int i = 0; i < 100 && weak->call_method<"get", jni::ref<>()>(); ++i)
+	{
+		jni::object<"java/lang/System">::call_static_method<"gc", void()>();
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	CHECK_FALSE(weak->call_method<"get", jni::ref<>()>());
 }
 
 TEST_CASE("native method: called from Java", "[native]")
