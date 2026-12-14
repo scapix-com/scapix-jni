@@ -146,9 +146,7 @@ struct convert_string
 {
 	static std::string cpp(ref<string> obj)
 	{
-		std::string str(obj->length<char>(), char());
-		obj->get_region(0, obj->length(), str.data());
-		return str;
+		return obj->utf_string();
 	}
 
 	// NewStringUTF requires null terminated string

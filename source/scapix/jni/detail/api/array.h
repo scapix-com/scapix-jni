@@ -12,20 +12,20 @@
 namespace scapix::jni::detail::api {
 
 template <typename T, bool Critical>
-struct array;
+struct array_elements;
 
 template <typename T>
-struct array<T, false>
+struct array_elements<T, false>
 {
-	static T* get_array_elements(handle_type_t<jni::array<T>> obj, jboolean* is_copy) { return type<T>::get_array_elements(obj, is_copy); }
-	static void release_array_elements(handle_type_t<jni::array<T>> obj, T* elems, jint mode) { type<T>::release_array_elements(obj, elems, mode); }
+	static T* get(handle_type_t<jni::array<T>> obj, jboolean* is_copy) noexcept { return type<T>::get_array_elements(obj, is_copy); }
+	static void release(handle_type_t<jni::array<T>> obj, T* elems, jint mode) noexcept { type<T>::release_array_elements(obj, elems, mode); }
 };
 
 template <typename T>
-struct array<T, true>
+struct array_elements<T, true>
 {
-	static T* get_array_elements(handle_type_t<jni::array<T>> obj, jboolean* is_copy) { return static_cast<T*>(env()->GetPrimitiveArrayCritical(obj, is_copy)); }
-	static void release_array_elements(handle_type_t<jni::array<T>> obj, T* elems, jint mode) { env()->ReleasePrimitiveArrayCritical(obj, elems, mode); }
+	static T* get(handle_type_t<jni::array<T>> obj, jboolean* is_copy) noexcept { return static_cast<T*>(env()->GetPrimitiveArrayCritical(obj, is_copy)); }
+	static void release(handle_type_t<jni::array<T>> obj, T* elems, jint mode) noexcept { env()->ReleasePrimitiveArrayCritical(obj, elems, mode); }
 };
 
 } // namespace scapix::jni::detail::api

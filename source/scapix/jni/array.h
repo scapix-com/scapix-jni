@@ -53,7 +53,7 @@ public:
 		reference(const reference&) = delete;
 		const reference& operator = (const reference& other) const { return *this = other.get(); }
 
-		template <typename Y, scope Scope>
+		template <object_convertible_to<T> Y, scope Scope>
 		const reference& operator = (const ref<Y, Scope>& value) const { set_element(arr, pos, value); return *this; }
 
 		void operator & () = delete;
@@ -175,7 +175,7 @@ template <typename T, bool Critical = false>
 class SCAPIX_JNI_GSL_OWNER(T) array_elements : public std::span<T>
 {
 	using span = std::span<T>;
-	using api = detail::api::array<typename span::value_type, Critical>;
+	using api = detail::api::array_elements<typename span::value_type, Critical>;
 
 	static constexpr jint release_mode = std::is_const_v<T> ? JNI_ABORT : 0;
 
@@ -183,8 +183,29 @@ public:
 
 	using value_type = typename span::value_type;
 
-	array_elements(const array_elements&) = delete;
-	array_elements& operator=(const array_elements&) = delete;
+	// Move leaves other empty: elements are released once.
+
+	array_elements(array_elements&& other) noexcept :
+		span(static_cast<const span&>(other)),
+		array_(other.array_),
+		is_copy_(other.is_copy_)
+	{
+		other.span::operator=(span());
+	}
+
+	array_elements& operator=(array_elements&& other) noexcept
+	{
+		if (this != &other)
+		{
+			release();
+			span::operator=(static_cast<const span&>(other));
+			array_ = other.array_;
+			is_copy_ = other.is_copy_;
+			other.span::operator=(span());
+		}
+
+		return *this;
+	}
 
 	~array_elements() { release(); }
 
@@ -196,7 +217,7 @@ public:
 		return (*this)[pos];
 	}
 
-	jboolean is_copy() const { return is_copy_; }
+	bool is_copy() const { return is_copy_; }
 
 	// Copy elements back to the array without releasing them (JNI_COMMIT).
 
@@ -227,14 +248,14 @@ private:
 	using handle_type = typename array<value_type>::handle_type;
 
 	array_elements(handle_type array, jsize size) :
-		span(detail::check_result(api::get_array_elements(array, &is_copy_)), static_cast<std::size_t>(size)),
+		span(detail::check_result(api::get(array, &is_copy_)), static_cast<std::size_t>(size)),
 		array_(array)
 	{
 	}
 
 	void release_elements(jint mode)
 	{
-		api::release_array_elements(array_, const_cast<value_type*>(this->data()), mode);
+		api::release(array_, const_cast<value_type*>(this->data()), mode);
 	}
 
 	handle_type array_;

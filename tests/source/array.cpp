@@ -7,6 +7,8 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <scapix/jni/array.h>
 #include <scapix/jni/string.h>
@@ -115,6 +117,27 @@ TEST_CASE("primitive array", "[array]")
 		CHECK(e[1] == 7);
 	}
 
+	SECTION("movable, not copyable")
+	{
+		using elements_t = jni::array_elements<jint>;
+		static_assert(!std::is_copy_constructible_v<elements_t> && !std::is_copy_assignable_v<elements_t>);
+		static_assert(std::is_nothrow_move_constructible_v<elements_t> && std::is_nothrow_move_assignable_v<elements_t>);
+		static_assert(std::is_same_v<decltype(std::declval<elements_t>().is_copy()), bool>);
+
+		auto e = a->writable_elements();
+		auto moved = std::move(e);
+		CHECK(e.empty());
+		CHECK(moved.size() == 5);
+
+		moved[2] = 3;
+		moved = std::move(e); // assigning empty elements releases moved, writing back
+		CHECK(moved.empty());
+
+		jint value;
+		a->get_region(2, std::span(&value, 1));
+		CHECK(value == 3);
+	}
+
 	SECTION("at() checks range")
 	{
 		auto e = a->elements();
@@ -209,6 +232,14 @@ TEST_CASE("object array", "[array]")
 	{
 		CHECK_THROWS_AS(a->at(3), std::out_of_range);
 		CHECK_THROWS_AS(a->at(-1), std::out_of_range);
+	}
+
+	SECTION("element accepts only convertible references")
+	{
+		using reference = jni::array<jni::object<"java/lang/Comparable">>::reference;
+		static_assert(std::is_assignable_v<reference, jni::ref<jni::string>>);
+		static_assert(!std::is_assignable_v<reference, jni::ref<jni::object<>>>);
+		static_assert(!std::is_assignable_v<reference, jni::ref<jni::object<"java/lang/Runnable">>>);
 	}
 
 	SECTION("const ref writes elements (shallow const)")

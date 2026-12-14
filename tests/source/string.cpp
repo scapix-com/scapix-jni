@@ -1,10 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
@@ -24,6 +27,22 @@ std::u16string to_u16(std::span<const jchar> chars)
 	return std::u16string(chars.begin(), chars.end());
 }
 
+std::string_view to_view(std::span<const char> chars)
+{
+	return std::string_view(chars.data(), chars.size());
+}
+
+// a, U+05D0 (2 bytes), U+0000 (2 bytes: C0 80), U+1F600 as surrogate pair, b
+// U+1F600 is two 3 byte sequences in modified UTF-8, but one 4 byte sequence on ART (against JNI spec).
+
+const jchar mixed[] = { 'a', 0x05D0, 0, 0xD83D, 0xDE00, 'b' };
+
+#ifdef __ANDROID__
+constexpr std::string_view mixed_utf = "a" "\xD7\x90" "\xC0\x80" "\xF0\x9F\x98\x80" "b";
+#else
+constexpr std::string_view mixed_utf = "a" "\xD7\x90" "\xC0\x80" "\xED\xA0\xBD" "\xED\xB8\x80" "b";
+#endif
+
 } // namespace
 
 TEST_CASE("string::new_string_utf", "[string]")
@@ -32,7 +51,7 @@ TEST_CASE("string::new_string_utf", "[string]")
 
 	REQUIRE(s);
 	CHECK(s->length() == 5);
-	CHECK(s->length<char>() == 5);
+	CHECK(s->utf_length() == 5);
 }
 
 TEST_CASE("string::new_string", "[string]")
@@ -41,7 +60,7 @@ TEST_CASE("string::new_string", "[string]")
 	auto s = jni::string::new_string(buf);
 
 	CHECK(s->length() == 3);
-	CHECK(s->length<char>() == 4); // U+05D0 is 2 bytes in (modified) UTF-8
+	CHECK(s->utf_length() == 4); // U+05D0 is 2 bytes in (modified) UTF-8
 }
 
 TEST_CASE("string::new_string from span", "[string]")
@@ -69,7 +88,7 @@ TEST_CASE("string::new_string from span", "[string]")
 		auto s = jni::string::new_string(std::span(buf));
 
 		CHECK(s->length() == 3);
-		CHECK(s->length<char>() == 4); // U+0000 is 2 bytes (C0 80) in modified UTF-8
+		CHECK(s->utf_length() == 4); // U+0000 is 2 bytes (C0 80) in modified UTF-8
 		CHECK(to_u16(s->chars()) == std::u16string(u"a\0b", 3));
 	}
 
@@ -109,8 +128,11 @@ TEST_CASE("string::chars", "[string]")
 
 	SECTION("modified UTF-8")
 	{
-		auto chars = s->chars<char>();
+		static_assert(std::is_same_v<decltype(s->utf_chars()), jni::string_chars<char>>);
+
+		auto chars = s->utf_chars();
 		CHECK(std::string_view(chars.data(), chars.size()) == "abc");
+		CHECK(std::string_view(s->utf_chars(2).data(), 2) == "ab");
 	}
 
 	SECTION("critical")
@@ -133,6 +155,22 @@ TEST_CASE("string::chars", "[string]")
 		auto chars = s->chars(2);
 		CHECK(to_u16(chars) == u"ab");
 	}
+
+	SECTION("movable, not copyable")
+	{
+		using chars_t = jni::string_chars<jchar>;
+		static_assert(!std::is_copy_constructible_v<chars_t> && !std::is_copy_assignable_v<chars_t>);
+		static_assert(std::is_nothrow_move_constructible_v<chars_t> && std::is_nothrow_move_assignable_v<chars_t>);
+		static_assert(std::is_same_v<decltype(std::declval<chars_t>().is_copy()), bool>);
+
+		auto chars = s->chars();
+		auto moved = std::move(chars);
+		CHECK(chars.empty());
+		CHECK(to_u16(moved) == u"abc");
+
+		moved = std::move(chars); // assigning empty chars releases moved
+		CHECK(moved.empty());
+	}
 }
 
 TEST_CASE("string::get_region", "[string]")
@@ -140,10 +178,40 @@ TEST_CASE("string::get_region", "[string]")
 	auto s = jni::string::new_string_utf("abcdef");
 
 	jchar buf[3];
-	s->get_region(1, 3, buf);
+	s->get_region(1, buf);
 	CHECK(to_u16(buf) == u"bcd");
 
-	CHECK_THROWS_WITH(s->get_region(5, 3, buf), StartsWith("java.lang.StringIndexOutOfBoundsException"));
+	CHECK_THROWS_WITH(s->get_region(5, buf), StartsWith("java.lang.StringIndexOutOfBoundsException"));
+}
+
+TEST_CASE("string::get_utf_region", "[string]")
+{
+	auto s = jni::string::new_string(mixed);
+	REQUIRE(to_view(s->utf_chars()) == mixed_utf);
+
+	char buf[3 * 6 + 1];
+	std::ranges::fill(buf, 'x'); // result does not depend on previous contents
+
+	CHECK(to_view(s->get_utf_region(0, 6, buf)) == mixed_utf);
+	CHECK(to_view(s->get_utf_region(1, 2, buf)) == "\xD7\x90" "\xC0\x80");
+	CHECK(to_view(s->get_utf_region(3, 1, buf)) == "\xED\xA0\xBD"); // lone high surrogate
+	CHECK(s->get_utf_region(6, 0, buf).empty());
+
+	char small[3 * 2];
+	CHECK_THROWS_AS(s->get_utf_region(0, 2, small), std::length_error);
+
+	CHECK_THROWS_WITH(s->get_utf_region(5, 3, buf), StartsWith("java.lang.StringIndexOutOfBoundsException"));
+	CHECK_THROWS_WITH(s->get_utf_region(0, -1, buf), StartsWith("java.lang.StringIndexOutOfBoundsException"));
+}
+
+TEST_CASE("string::utf_string", "[string]")
+{
+	auto s = jni::string::new_string(mixed);
+	const std::string utf = s->utf_string();
+
+	CHECK(utf == mixed_utf);
+	CHECK(static_cast<jsize>(utf.size()) == s->utf_length());
+	CHECK(jni::string::new_string(std::span<const jchar>())->utf_string().empty());
 }
 
 TEST_CASE("string conversion", "[string][convert]")
