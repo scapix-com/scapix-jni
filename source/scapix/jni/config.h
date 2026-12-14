@@ -110,17 +110,4 @@ Cygwin uses Windows JVM, but does not define _WIN32.
 #define SCAPIX_JNI_PATH_LIST_SEPARATOR ":"
 #endif
 
-// Deprecated: use SCAPIX_JNI_PATH_LIST_SEPARATOR.
-// Use is diagnosed by Clang (-Wdeprecated-pragma) and MSVC (C4995, level 3).
-
-#define SCAPIX_JNI_CLASS_PATH_SEPARATOR SCAPIX_JNI_PATH_LIST_SEPARATOR
-
-#if defined(__clang__)
-#if __has_warning("-Wdeprecated-pragma")
-#pragma clang deprecated(SCAPIX_JNI_CLASS_PATH_SEPARATOR, "use SCAPIX_JNI_PATH_LIST_SEPARATOR")
-#endif
-#elif defined(_MSC_VER)
-#pragma deprecated("SCAPIX_JNI_CLASS_PATH_SEPARATOR")
-#endif
-
 #endif // SCAPIX_JNI_CONFIG_H
