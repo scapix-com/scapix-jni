@@ -5,6 +5,7 @@ project(scapix-jni VERSION 2.8.7 LANGUAGES CXX)
 option(SCAPIX_JNI_CACHE_CLASS_LOADER "Load classes with cached ClassLoader instead of JNI FindClass()" ON)
 option(SCAPIX_JNI_AUTO_ATTACH_THREAD "Automatically attach native threads to JVM" ON)
 option(SCAPIX_JNI_BUILD_TESTS "Build scapix-jni tests" ${PROJECT_IS_TOP_LEVEL})
+option(SCAPIX_JNI_TESTS_ANALYZE "MSVC: check dangling diagnostics in tests with /analyze" OFF)
 
 find_package(ScapixCore 2.6 REQUIRED)
 

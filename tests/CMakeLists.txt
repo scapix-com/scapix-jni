@@ -27,6 +27,8 @@ set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT scapix_jn
 
 add_test(NAME scapix_jni_tests COMMAND scapix_jni_tests)
 
+add_subdirectory(lifetimebound)
+
 # Windows: jvm.dll is not on PATH by default.
 
 set(run_tests_env)
