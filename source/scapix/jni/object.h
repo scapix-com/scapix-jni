@@ -12,6 +12,7 @@
 
 #include <utility>
 #include <scapix/jni/fwd/object.h>
+#include <scapix/jni/config.h>
 
 namespace scapix::jni {
 
@@ -22,7 +23,7 @@ template <object_type T>
 using raw_object = object<class_name_v<T>>;
 
 template <object_type T, scope Scope>
-ref<raw_object<T>> raw(const ref<T, Scope>& r)
+ref<raw_object<T>> raw(const ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND)
 {
 	return r;
 }

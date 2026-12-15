@@ -29,7 +29,7 @@ inline ref<T, Scope> static_pointer_cast(ref<Y, Scope>&& r)
 }
 
 template <typename T, typename Y, scope Scope>
-inline ref<T> dynamic_pointer_cast(const ref<Y, Scope>& r)
+inline ref<T> dynamic_pointer_cast(const ref<Y, Scope>& r SCAPIX_JNI_LIFETIMEBOUND)
 {
 	if (ref<>(r)->template is_instance_of<T>())
 		return static_pointer_cast<T>(r);
