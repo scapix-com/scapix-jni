@@ -236,6 +236,61 @@ TEST_CASE("string conversion", "[string][convert]")
 	{
 		const std::string original = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xF0\x9F\x98\x80"; // Hebrew + emoji (4 byte UTF-8)
 		jni::ref<jni::string> j = original;
+		CHECK(to_u16(j->chars()) == u"\u05E9\u05DC\u05D5\u05DD \U0001F600");
+		std::string s = j;
+		CHECK(s == original);
+	}
+
+	SECTION("embedded null")
+	{
+		const std::string original("a\0b", 3);
+		jni::ref<jni::string> j = original;
+		CHECK(to_u16(j->chars()) == std::u16string(u"a\0b", 3));
+		std::string s = j;
+		CHECK(s == original);
+	}
+
+	SECTION("unpaired surrogates are replaced with U+FFFD")
+	{
+		const jchar chars[] = { 'a', 0xD800, 'b', 0xDC00, 0xDC00, 0xD800 };
+		std::string s = jni::ref<jni::string>(jni::string::new_string(chars));
+		CHECK(s == "a" "\xEF\xBF\xBD" "b" "\xEF\xBF\xBD" "\xEF\xBF\xBD" "\xEF\xBF\xBD");
+	}
+
+	SECTION("ill-formed UTF-8 is replaced with U+FFFD, once per maximal subpart")
+	{
+		auto java = [](std::string_view s) { return to_u16(jni::ref<jni::string>(std::string(s))->chars()); };
+
+		CHECK(java("\xFF") == u"\uFFFD");
+		CHECK(java("a\xE2\x82") == u"a\uFFFD"); // truncated
+		CHECK(java("\xE2\x82" "b") == u"\uFFFDb");
+		CHECK(java("\xF0\x9F\x98") == u"\uFFFD");
+		CHECK(java("\xC0\x80") == u"\uFFFD\uFFFD"); // overlong
+		CHECK(java("\xE0\x80\x80") == u"\uFFFD\uFFFD\uFFFD"); // overlong
+		CHECK(java("\xED\xA0\x80") == u"\uFFFD\uFFFD\uFFFD"); // surrogate
+		CHECK(java("\xF4\x90\x80\x80") == u"\uFFFD\uFFFD\uFFFD\uFFFD"); // above U+10FFFF
+		CHECK(java("\x80" "a") == u"\uFFFDa"); // continuation byte without lead
+	}
+
+	SECTION("long strings: transcoded in chunks, surrogate pair split between chunks")
+	{
+		constexpr auto chunk = static_cast<std::size_t>(jni::convert_string::chunk_size);
+
+		for (std::size_t prefix : { chunk - 2, chunk - 1, chunk, chunk + 1, 2 * chunk - 1 })
+		{
+			const std::string original = std::string(prefix, 'a') + "\xF0\x9F\x98\x80" "b";
+			jni::ref<jni::string> j = original;
+			CHECK(j->length() == static_cast<jsize>(prefix + 3));
+			std::string s = j;
+			CHECK(s == original);
+		}
+
+		std::string original;
+		for (int i = 0; i < 1000; ++i)
+			original += "a\xD7\x90\xE4\xB8\xAD\xF0\x9F\x98\x80";
+
+		jni::ref<jni::string> j = original;
+		CHECK(j->length() == 5000);
 		std::string s = j;
 		CHECK(s == original);
 	}

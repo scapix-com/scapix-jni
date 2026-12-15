@@ -274,14 +274,12 @@ TEST_CASE("detail::set_pending_exception(p, false): RuntimeException", "[excepti
 		CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: std::runtime_error: thrown from C++");
 	}
 
-#ifdef SCAPIX_JNI_STANDARD_UTF8
 	SECTION("message is standard UTF-8")
 	{
 		const char* message = "U+1F600 \xF0\x9F\x98\x80";
 		jni::detail::set_pending_exception(std::make_exception_ptr(std::runtime_error(message)), false);
 		CHECK_THROWS_WITH(jni::detail::check_exception(), ContainsSubstring(message));
 	}
-#endif
 
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }

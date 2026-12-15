@@ -8,12 +8,12 @@
 #define SCAPIX_JNI_CONVERT_H
 
 #include <algorithm>
-#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -24,10 +24,10 @@
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
-#include <scapix/core/immortal.h>
 #include <scapix/core/meta/for_each.h>
 #include <scapix/jni/ref.h>
 #include <scapix/jni/string.h>
+#include <scapix/jni/detail/utf.h>
 #include <scapix/jni/array.h>
 #include <scapix/jni/struct.h>
 #include <scapix/jni/cast.h>
@@ -102,72 +102,55 @@ struct convert<ref<J>, Cpp>
 	}
 };
 
-#ifdef SCAPIX_JNI_STANDARD_UTF8
+// Transcoded in C++, standard UTF-8 <-> UTF-16, ill-formed input replaced with U+FFFD (see detail/utf.h).
 
 struct convert_string
 {
-	using charset = object<"java/nio/charset/Charset">;
-	using standard_charsets = object<"java/nio/charset/StandardCharsets">;
-
-	static ref<charset> utf8_charset()
-	{
-		static constinit std::atomic<jobject> cache = nullptr;
-
-		// Global reference is created once (by function-local static), never deleted.
-
-		return ref<charset>(detail::cached(cache, []
-		{
-			static const immortal<global_ref<charset>> ch = standard_charsets::get_static_field<"UTF_8", ref<charset>>();
-			return ch.handle();
-		}));
-	}
+	static constexpr jsize chunk_size = 1024;
 
 	static std::string cpp(ref<string> obj)
 	{
-		auto bytes = obj->call_method<"getBytes", ref<array<jbyte>>(ref<charset>)>(utf8_charset());
-		std::string str(bytes->size(), char());
-		bytes->get_region(0, std::span(reinterpret_cast<jbyte*>(str.data()), str.size()));
+		const jsize length = obj->length();
+		std::string str;
+		jchar in[chunk_size];
+		char out[3 * chunk_size]; // UTF-16 code unit: at most 3 UTF-8 bytes
+
+		// UTF-16 code unit: at least 1 UTF-8 byte (short strings: one append, exact size).
+
+		if (length > chunk_size)
+			str.reserve(static_cast<std::size_t>(length));
+
+		for (jsize start = 0; start < length;)
+		{
+			jsize size = std::min(chunk_size, length - start);
+			obj->get_region(start, std::span(in, static_cast<std::size_t>(size)));
+
+			// Surrogate pair split between chunks: high surrogate goes to the next chunk.
+
+			if (start + size < length && detail::is_high_surrogate(in[size - 1]))
+				--size;
+
+			str.append(out, detail::utf16_to_utf8(std::span<const jchar>(in, static_cast<std::size_t>(size)), out));
+			start += size;
+		}
 
 		return str;
 	}
 
 	static ref<string> jni(std::string_view str)
 	{
-		auto bytes = array<jbyte>::new_array(static_cast<jsize>(str.size()));
-		bytes->set_region(0, std::span(reinterpret_cast<const jbyte*>(str.data()), str.size()));
+		// UTF-16 code units: at most one per UTF-8 byte.
 
-		return new_object<string, void(ref<array<jbyte>>, ref<charset>)>(bytes, utf8_charset());
+		if (str.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
+			throw std::length_error("scapix::jni::convert_string::jni");
+
+		jchar stack[chunk_size];
+		const auto heap = str.size() > chunk_size ? std::make_unique_for_overwrite<jchar[]>(str.size()) : nullptr;
+		jchar* buf = heap ? heap.get() : stack;
+
+		return string::new_string(std::span<const jchar>(buf, detail::utf8_to_utf16(str, buf)));
 	}
 };
-
-#else // Modified UTF-8
-
-struct convert_string
-{
-	static std::string cpp(ref<string> obj)
-	{
-		return obj->utf_string();
-	}
-
-	// NewStringUTF requires null terminated string
-
-//	static ref<string> jni(std::cstring_view str)
-//	{
-//		return string::new_string_utf(str);
-//	}
-
-	static ref<string> jni(const char* str)
-	{
-		return string::new_string_utf(str);
-	}
-
-	static ref<string> jni(const std::string& str)
-	{
-		return jni(str.c_str());
-	}
-};
-
-#endif
 
 template <std::convertible_to<std::string> Cpp, object_convertible_to<string> J>
 struct convert<ref<J>, Cpp> : convert_string

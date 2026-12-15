@@ -4,7 +4,6 @@ project(scapix-jni VERSION 2.8.7 LANGUAGES CXX)
 
 option(SCAPIX_JNI_CACHE_CLASS_LOADER "Load classes with cached ClassLoader instead of JNI FindClass()" ON)
 option(SCAPIX_JNI_AUTO_ATTACH_THREAD "Automatically attach native threads to JVM" ON)
-option(SCAPIX_JNI_STANDARD_UTF8 "Convert strings using standard UTF-8 instead of JNI modified UTF-8" ON)
 option(SCAPIX_JNI_BUILD_TESTS "Build scapix-jni tests" ${PROJECT_IS_TOP_LEVEL})
 
 find_package(ScapixCore 2.6 REQUIRED)
@@ -101,7 +100,7 @@ target_compile_features(scapix_jni PUBLIC cxx_std_20)
 target_link_libraries(scapix_jni PUBLIC scapix::core)
 set_property(TARGET scapix_jni PROPERTY POSITION_INDEPENDENT_CODE ON)
 
-foreach(option IN ITEMS SCAPIX_JNI_CACHE_CLASS_LOADER SCAPIX_JNI_AUTO_ATTACH_THREAD SCAPIX_JNI_STANDARD_UTF8)
+foreach(option IN ITEMS SCAPIX_JNI_CACHE_CLASS_LOADER SCAPIX_JNI_AUTO_ATTACH_THREAD)
     message(STATUS "${option}: ${${option}}")
 
     if(${option})
