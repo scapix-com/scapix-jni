@@ -117,16 +117,10 @@ struct ref_less
 // std::unordered_map<jni::global_ref<JavaClass>, value_type, jni::ref_value_hash<JavaClass>, jni::ref_value_equal<JavaClass>> map;
 
 template <scapix::jni::object_type T, scapix::jni::scope S>
-struct std::equal_to<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_equal<T>
-{
-	using is_transparent = void;
-};
+struct std::equal_to<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_equal<T> {};
 
 template <scapix::jni::object_type T, scapix::jni::scope S>
-struct std::hash<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_hash<T>
-{
-	using is_transparent = void;
-};
+struct std::hash<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_hash<T> {};
 
 // Specialization of std::less.
 //
@@ -134,9 +128,6 @@ struct std::hash<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_hash<T>
 // std::map<jni::global_ref<JavaClass>, value_type> map;
 
 template <scapix::jni::object_convertible_to<scapix::jni::object<"java/lang/Comparable">> T, scapix::jni::scope S>
-struct std::less<scapix::jni::ref<T, S>> : scapix::jni::ref_less<T>
-{
-	using is_transparent = void;
-};
+struct std::less<scapix::jni::ref<T, S>> : scapix::jni::ref_less<T> {};
 
 #endif // SCAPIX_JNI_COMPARE_H
