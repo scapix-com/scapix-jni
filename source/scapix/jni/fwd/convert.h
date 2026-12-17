@@ -14,6 +14,9 @@
 
 namespace scapix::jni {
 
+// Specializations: static Cpp cpp(Jni), static Jni jni(Cpp), or only one of them.
+// cpp() is never called with null reference: convert_cpp() returns Cpp() instead.
+
 template <typename Jni, typename Cpp>
 struct convert;
 
@@ -25,7 +28,7 @@ using convert_t = convert<remove_erased_t<std::remove_cvref_t<Jni>>, std::remove
 // ref to ref (same class, base class, or other scope) is not converted: the same reference is passed.
 
 template <typename Jni, typename Cpp>
-decltype(auto) convert_jni(Cpp&& cpp)
+std::remove_cvref_t<Jni> convert_jni(Cpp&& cpp)
 {
 	if constexpr (ref_type<std::remove_cvref_t<Jni>> && ref_type<std::remove_cvref_t<Cpp>>)
 		return std::remove_cvref_t<Jni>(std::forward<Cpp>(cpp));

@@ -2,7 +2,9 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
+#include <limits>
 #include <numeric>
 #include <span>
 #include <stdexcept>
@@ -15,6 +17,7 @@
 #include <scapix/jni/convert.h>
 #include <scapix/jni/java_exception.h>
 #include <scapix/jni/cast.h>
+#include <scapix/jni/detail/size.h>
 
 using Catch::Matchers::StartsWith;
 
@@ -263,6 +266,25 @@ TEST_CASE("object array", "[array]")
 		auto objects = jni::static_pointer_cast<jni::array<jni::object<>>>(jni::ref<jni::array<jni::string>>(a));
 		CHECK_THROWS_WITH((objects[0] = jni::new_object<jni::object<>, void()>()), StartsWith("java.lang.ArrayStoreException"));
 	}
+}
+
+TEST_CASE("C++ size is not truncated to jsize", "[array][string]")
+{
+	constexpr auto max = static_cast<std::size_t>((std::numeric_limits<jsize>::max)());
+
+	STATIC_CHECK(jni::detail::to_jsize(0) == 0);
+	STATIC_CHECK(jni::detail::to_jsize(max) == (std::numeric_limits<jsize>::max)());
+	CHECK_THROWS_AS(jni::detail::to_jsize(max + 1), std::length_error);
+	CHECK_THROWS_AS(jni::detail::to_jsize((std::numeric_limits<std::size_t>::max)()), std::length_error);
+
+	// Size is checked before data is accessed.
+
+	static const jchar c = 'a';
+	CHECK_THROWS_AS(jni::string::new_string(std::span(&c, max + 1)), std::length_error);
+
+	static const jbyte b = 1;
+	auto a = jni::array<jbyte>::new_array(1);
+	CHECK_THROWS_AS(a->set_region(0, std::span(&b, max + 1)), std::length_error);
 }
 
 TEST_CASE("array conversion", "[array][convert]")

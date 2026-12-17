@@ -190,9 +190,6 @@ struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
 {
 	static std::shared_ptr<T> cpp(ref<cpp_object_of<ClassName, T>> v)
 	{
-		if (!v)
-			return nullptr;
-
 		return std::static_pointer_cast<T>(v->shared_peer());
 	}
 

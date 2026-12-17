@@ -83,6 +83,12 @@ TEST_CASE("cpp_object: Java object of wrapper class", "[cpp_object]")
 	CHECK(jni::convert_jni<jni::ref<java_shape>>(s) == j);
 }
 
+TEST_CASE("cpp_object: null", "[cpp_object]")
+{
+	CHECK_FALSE(jni::convert_cpp<std::shared_ptr<shape>>(jni::ref<java_shape>()));
+	CHECK_FALSE(jni::convert_jni<jni::ref<java_shape>>(std::shared_ptr<shape>()));
+}
+
 TEST_CASE("cpp_object: object identity", "[cpp_object]")
 {
 	register_natives();

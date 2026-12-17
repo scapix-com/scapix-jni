@@ -19,6 +19,7 @@
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/api/type.h>
 #include <scapix/jni/detail/api/array.h>
+#include <scapix/jni/detail/size.h>
 #include <scapix/jni/config.h>
 
 namespace scapix::jni {
@@ -324,7 +325,7 @@ public:
 
 	void get_region(jsize start, std::span<T> buf) const
 	{
-		detail::api::type<T>::get_array_region(this->handle(), start, static_cast<jsize>(buf.size()), buf.data());
+		detail::api::type<T>::get_array_region(this->handle(), start, detail::to_jsize(buf.size()), buf.data());
 		detail::check_exception();
 	}
 
@@ -332,7 +333,7 @@ public:
 
 	void set_region(jsize start, std::span<const T> buf) const
 	{
-		detail::api::type<T>::set_array_region(this->handle(), start, static_cast<jsize>(buf.size()), buf.data());
+		detail::api::type<T>::set_array_region(this->handle(), start, detail::to_jsize(buf.size()), buf.data());
 		detail::check_exception();
 	}
 

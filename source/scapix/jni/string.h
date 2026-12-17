@@ -18,6 +18,7 @@
 #include <string>
 #include <scapix/jni/object.h>
 #include <scapix/jni/detail/api/string.h>
+#include <scapix/jni/detail/size.h>
 #include <scapix/jni/config.h>
 
 namespace scapix::jni {
@@ -102,7 +103,7 @@ public:
 
 	static local_ref<string> new_string(std::span<const jchar> str)
 	{
-		return detail::check_result<string>(detail::env()->NewString(str.data(), static_cast<jsize>(str.size())));
+		return detail::check_result<string>(detail::env()->NewString(str.data(), detail::to_jsize(str.size())));
 	}
 
 	static local_ref<string> new_string_utf(const char* buf)
@@ -161,7 +162,7 @@ public:
 
 	void get_region(jsize start, std::span<jchar> buf) const
 	{
-		detail::env()->GetStringRegion(handle(), start, static_cast<jsize>(buf.size()), buf.data());
+		detail::env()->GetStringRegion(handle(), start, detail::to_jsize(buf.size()), buf.data());
 		detail::check_exception();
 	}
 

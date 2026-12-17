@@ -19,6 +19,18 @@ namespace jni = scapix::jni;
 
 namespace {
 
+// Convertible only to std::string or std::u16string, not to a view: like std::filesystem::path on POSIX.
+
+template <typename String>
+struct string_wrapper
+{
+	string_wrapper() = default;
+	string_wrapper(String s) : str(std::move(s)) {}
+	operator String() const { return str; }
+
+	String str;
+};
+
 // jchar is not char16_t on all platforms (unsigned short on Windows, uint16_t on Android),
 // and std::basic_string_view<jchar> needs std::char_traits<jchar>, which libc++ 19+ does not provide.
 
@@ -402,5 +414,36 @@ TEST_CASE("string conversion: views", "[string][convert]")
 		jni::ref<jni::array<jni::string>> j = std::vector<std::string_view>{ "a", "b" };
 		std::vector<std::string> v = j;
 		CHECK(v == std::vector<std::string>{ "a", "b" });
+	}
+}
+
+TEST_CASE("string conversion: types convertible to strings", "[string][convert]")
+{
+	using ref = jni::ref<jni::string>;
+
+	SECTION("std::string")
+	{
+		using wrapper = string_wrapper<std::string>;
+		static_assert(!std::is_convertible_v<wrapper, std::string_view>);
+
+		ref j = wrapper("a\xD7\x90");
+		CHECK(to_u16(j->chars()) == u"a\u05D0");
+		CHECK(jni::convert_cpp<wrapper>(j).str == "a\xD7\x90");
+	}
+
+	SECTION("std::u16string")
+	{
+		using wrapper = string_wrapper<std::u16string>;
+		static_assert(!std::is_convertible_v<wrapper, std::u16string_view>);
+
+		ref j = wrapper(u"a\u05D0");
+		CHECK(to_u16(j->chars()) == u"a\u05D0");
+		CHECK(jni::convert_cpp<wrapper>(j).str == u"a\u05D0");
+	}
+
+	SECTION("literal")
+	{
+		ref j = "abc";
+		CHECK(to_u16(j->chars()) == u"abc");
 	}
 }

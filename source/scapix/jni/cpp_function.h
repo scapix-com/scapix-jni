@@ -179,9 +179,6 @@ struct convert<ref<functional_interface<ClassName, JniR(JniArgs...), Name>>, std
 
 	static std::function<R(Args...)> cpp(ref<java_interface> i)
 	{
-		if (!i)
-			return nullptr;
-
 		if (i->template is_instance_of<cpp_function>())
 			if (auto f = static_pointer_cast<cpp_function>(i)->peer()->template target<cpp_function_peer_impl<JniR(JniArgs...), R(Args...)>>())
 				return f->get();

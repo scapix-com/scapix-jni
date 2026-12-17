@@ -10,10 +10,8 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
-#include <cstdint>
 #include <limits>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -27,6 +25,7 @@
 #include <scapix/core/meta/for_each.h>
 #include <scapix/jni/ref.h>
 #include <scapix/jni/string.h>
+#include <scapix/jni/detail/size.h>
 #include <scapix/jni/detail/utf.h>
 #include <scapix/jni/array.h>
 #include <scapix/jni/struct.h>
@@ -39,8 +38,6 @@ namespace scapix::jni {
 template <typename J, typename T>
 struct convert<ref<J>, std::shared_ptr<T>>
 {
-	// null handled by convert_cpp
-
 	static std::shared_ptr<T> cpp(ref<J> value)
 	{
 		return std::make_shared<T>(convert_cpp<T>(value));
@@ -55,23 +52,32 @@ struct convert<ref<J>, std::shared_ptr<T>>
 	}
 };
 
-template <primitive Jni, typename Cpp>
-	requires (std::is_integral_v<Jni> && std::is_integral_v<Cpp> && sizeof(Jni) == sizeof(Cpp)) || std::is_same_v<Jni, Cpp>
-struct convert<Jni, Cpp>
-{
-	static Cpp cpp(Jni v)
-	{
-		return v;
-	}
+namespace detail {
 
-	static Jni jni(Cpp v)
-	{
-		return v;
-	}
+// enum -> its underlying type, other type -> itself.
+
+template <typename T>
+struct representation
+{
+	using type = T;
 };
 
-template <typename Jni, typename Cpp>
-	requires std::is_integral_v<Jni> && std::is_enum_v<Cpp> && (sizeof(Jni) == sizeof(Cpp))
+template <typename T>
+	requires std::is_enum_v<T>
+struct representation<T> : std::underlying_type<T> {};
+
+template <typename T>
+using representation_t = typename representation<T>::type;
+
+} // namespace detail
+
+// Same type, or integers (or enum) of the same size: values are converted by static_cast, arrays are copied as memory.
+
+template <typename Cpp, typename Jni>
+concept same_representation = primitive<Jni> &&
+	(std::same_as<Cpp, Jni> || (std::integral<Jni> && std::integral<detail::representation_t<Cpp>> && sizeof(Cpp) == sizeof(Jni)));
+
+template <typename Jni, same_representation<Jni> Cpp>
 struct convert<Jni, Cpp>
 {
 	static Cpp cpp(Jni value)
@@ -82,23 +88,6 @@ struct convert<Jni, Cpp>
 	static Jni jni(Cpp value)
 	{
 		return static_cast<Jni>(value);
-	}
-};
-
-template <typename J, typename Cpp>
-	requires std::is_enum_v<Cpp>
-struct convert<ref<J>, Cpp>
-{
-	using underlying = std::underlying_type_t<Cpp>;
-
-	static Cpp cpp(ref<J> value)
-	{
-		return static_cast<Cpp>(convert_cpp<underlying>(value));
-	}
-
-	static ref<J> jni(Cpp value)
-	{
-		return convert_jni<ref<J>>(static_cast<underlying>(value));
 	}
 };
 
@@ -122,7 +111,7 @@ struct convert_string
 
 		for (jsize start = 0; start < length;)
 		{
-			jsize size = std::min(chunk_size, length - start);
+			jsize size = (std::min)(chunk_size, length - start);
 			obj->get_region(start, std::span(in, static_cast<std::size_t>(size)));
 
 			// Surrogate pair split between chunks: high surrogate goes to the next chunk.
@@ -141,30 +130,11 @@ struct convert_string
 	{
 		// UTF-16 code units: at most one per UTF-8 byte.
 
-		if (str.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
-			throw std::length_error("scapix::jni::convert_string::jni");
-
 		jchar stack[chunk_size];
 		const auto heap = str.size() > chunk_size ? std::make_unique_for_overwrite<jchar[]>(str.size()) : nullptr;
 		jchar* buf = heap ? heap.get() : stack;
 
 		return string::new_string(std::span<const jchar>(buf, detail::utf8_to_utf16(str, buf)));
-	}
-};
-
-template <std::convertible_to<std::string> Cpp, object_convertible_to<string> J>
-struct convert<ref<J>, Cpp> : convert_string
-{
-};
-
-// Views convert only from C++ to Java: there is no cpp(), it would return a view of a destroyed string.
-
-template <object_convertible_to<string> J>
-struct convert<ref<J>, std::string_view>
-{
-	static ref<string> jni(std::string_view str)
-	{
-		return convert_string::jni(str);
 	}
 };
 
@@ -183,76 +153,100 @@ struct convert_u16string
 
 	static ref<string> jni(std::u16string_view str)
 	{
-		if (str.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
-			throw std::length_error("scapix::jni::convert_u16string::jni");
-
 		return string::new_string(std::span(reinterpret_cast<const jchar*>(str.data()), str.size()));
 	}
 };
 
-// Types convertible to both std::string and std::u16string use convert_string.
+template <typename T, typename Char>
+concept string_like =
+	std::convertible_to<const T&, std::basic_string_view<Char>> ||
+	std::convertible_to<const T&, std::basic_string<Char>>;
 
-template <std::convertible_to<std::u16string> Cpp, object_convertible_to<string> J>
-	requires (!std::convertible_to<Cpp, std::string>)
-struct convert<ref<J>, Cpp> : convert_u16string
+template <typename Converter, typename Char, typename Cpp>
+struct convert_string_like
 {
-};
+	// Not available for views: it would return a view of a destroyed string.
 
-template <object_convertible_to<string> J>
-struct convert<ref<J>, std::u16string_view>
-{
-	static ref<string> jni(std::u16string_view str)
+	static std::basic_string<Char> cpp(ref<string> obj)
+		requires (!std::same_as<Cpp, std::basic_string_view<Char>>)
 	{
-		return convert_u16string::jni(str);
+		return Converter::cpp(std::move(obj));
+	}
+
+	static ref<string> jni(const Cpp& value)
+	{
+		if constexpr (std::convertible_to<const Cpp&, std::basic_string_view<Char>>)
+		{
+			return Converter::jni(value);
+		}
+		else
+		{
+			const std::basic_string<Char> str = value;
+			return Converter::jni(str);
+		}
 	}
 };
 
-template <fixed_string ClassName, typename CppPrimitive, typename JniPrimitive, fixed_string MethodName>
-struct convert_primitive_object
+template <string_like<char> Cpp, object_convertible_to<string> J>
+struct convert<ref<J>, Cpp> : convert_string_like<convert_string, char, Cpp> {};
+
+// Types convertible to both UTF-8 and UTF-16 strings are converted as UTF-8.
+
+template <string_like<char16_t> Cpp, object_convertible_to<string> J>
+	requires (!string_like<Cpp, char>)
+struct convert<ref<J>, Cpp> : convert_string_like<convert_u16string, char16_t, Cpp> {};
+
+// Boxed primitives: Java class -> primitive type, and method returning it.
+
+namespace detail {
+
+template <primitive Primitive, fixed_string Method>
+struct boxed_type
 {
-	static CppPrimitive cpp(ref<object<ClassName>> obj)
+	using type = Primitive;
+	static constexpr auto method = Method;
+};
+
+template <fixed_string ClassName> struct boxed;
+template <> struct boxed<"java/lang/Boolean"> : boxed_type<jboolean, "booleanValue"> {};
+template <> struct boxed<"java/lang/Byte"> : boxed_type<jbyte, "byteValue"> {};
+template <> struct boxed<"java/lang/Character"> : boxed_type<jchar, "charValue"> {};
+template <> struct boxed<"java/lang/Short"> : boxed_type<jshort, "shortValue"> {};
+template <> struct boxed<"java/lang/Integer"> : boxed_type<jint, "intValue"> {};
+template <> struct boxed<"java/lang/Long"> : boxed_type<jlong, "longValue"> {};
+template <> struct boxed<"java/lang/Float"> : boxed_type<jfloat, "floatValue"> {};
+template <> struct boxed<"java/lang/Double"> : boxed_type<jdouble, "doubleValue"> {};
+
+} // namespace detail
+
+// Boolean is converted only to and from bool, and bool only to and from Boolean.
+
+template <typename Cpp, typename Jni>
+concept boxed_representation = same_representation<Cpp, Jni> &&
+	std::same_as<detail::representation_t<Cpp>, bool> == std::same_as<Jni, jboolean>;
+
+template <object_type J, boxed_representation<typename detail::boxed<class_name_v<J>>::type> Cpp>
+struct convert<ref<J>, Cpp>
+{
+	using boxed_object = object<class_name_v<J>>;
+	using boxed_traits = detail::boxed<class_name_v<J>>;
+	using primitive_type = typename boxed_traits::type;
+
+	static Cpp cpp(ref<boxed_object> obj)
 	{
-		return obj->template call_method<MethodName, JniPrimitive()>();
+		return convert_cpp<Cpp>(obj->template call_method<boxed_traits::method, primitive_type()>());
 	}
 
-	static ref<object<ClassName>> jni(CppPrimitive value)
+	static ref<boxed_object> jni(Cpp value)
 	{
-		return object<ClassName>::template call_static_method<"valueOf", ref<object<ClassName>>(JniPrimitive)>(value);
+		return boxed_object::template call_static_method<"valueOf", ref<boxed_object>(primitive_type)>(convert_jni<primitive_type>(value));
 	}
 };
 
-template <typename T>
-concept integer = std::is_integral_v<T> && !std::same_as<T, bool>;
-
-template <typename T, typename I>
-concept same_size_integer = integer<T> && integer<I> && sizeof(T) == sizeof(I);
-
-template <object_convertible_to<object<"java/lang/Boolean">> J>
-struct convert<ref<J>, bool> : convert_primitive_object<"java/lang/Boolean", bool, jboolean, "booleanValue"> {};
-
-template <same_size_integer<std::int8_t> Cpp, object_convertible_to<object<"java/lang/Byte">> J>
-struct convert<ref<J>, Cpp> : convert_primitive_object<"java/lang/Byte", Cpp, jbyte, "byteValue"> {};
-
-template <same_size_integer<std::int16_t> Cpp, object_convertible_to<object<"java/lang/Short">> J>
-struct convert<ref<J>, Cpp> : convert_primitive_object<"java/lang/Short", Cpp, jshort, "shortValue"> {};
-
-template <same_size_integer<std::int32_t> Cpp, object_convertible_to<object<"java/lang/Integer">> J>
-struct convert<ref<J>, Cpp> : convert_primitive_object<"java/lang/Integer", Cpp, jint, "intValue"> {};
-
-template <same_size_integer<std::int64_t> Cpp, object_convertible_to<object<"java/lang/Long">> J>
-struct convert<ref<J>, Cpp> : convert_primitive_object<"java/lang/Long", Cpp, jlong, "longValue"> {};
-
-template <object_convertible_to<object<"java/lang/Float">> J>
-struct convert<ref<J>, float> : convert_primitive_object<"java/lang/Float", float, jfloat, "floatValue"> {};
-
-template <object_convertible_to<object<"java/lang/Double">> J>
-struct convert<ref<J>, double> : convert_primitive_object<"java/lang/Double", double, jdouble, "doubleValue"> {};
-
-template <primitive J, typename T, typename A>
+template <primitive J, same_representation<J> T, typename A>
+	requires (!std::same_as<T, bool>)
 struct convert<ref<array<J>>, std::vector<T, A>>
 {
-	static_assert(sizeof(J) == sizeof(T));
-
 	static std::vector<T, A> cpp(ref<array<J>> a)
 	{
 		const auto size = a->size();
@@ -263,7 +257,7 @@ struct convert<ref<array<J>>, std::vector<T, A>>
 
 	static ref<array<J>> jni(const std::vector<T, A>& v)
 	{
-		auto a = array<J>::new_array(static_cast<jsize>(v.size()));
+		auto a = array<J>::new_array(detail::to_jsize(v.size()));
 		a->set_region(0, std::span(reinterpret_cast<const J*>(v.data()), v.size()));
 		return a;
 	}
@@ -280,7 +274,7 @@ struct convert<ref<array<jboolean>>, std::vector<bool, A>>
 
 	static ref<array<jboolean>> jni(const std::vector<bool, A>& v)
 	{
-		const auto size = static_cast<jsize>(v.size());
+		const auto size = detail::to_jsize(v.size());
 		auto a = array<jboolean>::new_array(size);
 		auto e = a->writable_critical_elements(size);
 		std::copy(v.begin(), v.end(), e.begin());
@@ -305,7 +299,7 @@ struct convert<ref<array<J>>, std::vector<T, A>>
 
 	static ref<array<J>> jni(const std::vector<T, A>& v)
 	{
-		const auto size = static_cast<jsize>(v.size());
+		const auto size = detail::to_jsize(v.size());
 		auto a = array<J>::new_array(size);
 
 		for (jsize i = 0; i < size; ++i)
@@ -337,102 +331,116 @@ inline jint hash_capacity(std::size_t size)
 	return static_cast<jint>((std::min<std::size_t>)((size * 4 + 2) / 3, (std::numeric_limits<jint>::max)()));
 }
 
-template <typename JC>
-ref<JC> new_container(std::size_t size)
+template <typename JavaClass>
+ref<JavaClass> new_container(std::size_t size)
 {
-	if constexpr (same_class_as<JC, java_util_hashmap> || same_class_as<JC, java_util_hashset>)
-		return new_object<JC, void(jint)>(hash_capacity(size));
+	if constexpr (same_class_as<JavaClass, java_util_hashmap> || same_class_as<JavaClass, java_util_hashset>)
+		return new_object<JavaClass, void(jint)>(hash_capacity(size));
 	else
-		return new_object<JC, void()>();
+		return new_object<JavaClass, void()>();
+}
+
+// Calls f(ref<E>) for each element of Java collection, after reserving space for them in C++ container (if it can).
+// toArray() is one Java call, while Java iterator needs two (hasNext() and next()) for each element.
+
+template <typename E, typename Container, typename F>
+void for_each_element(ref<java_util_collection> collection, Container& container, F f)
+{
+	auto elements = collection->call_method<"toArray", ref<array<object<>>>()>();
+	const jsize size = elements->size();
+
+	if constexpr (requires { container.reserve(std::size_t()); })
+		container.reserve(static_cast<std::size_t>(size));
+
+	for (jsize i = 0; i < size; ++i)
+		f(static_pointer_cast<E>(elements[i].get()));
 }
 
 } // namespace detail
 
-// JC: concrete Java class to create, JI: Java type of the converted reference (both with base classes)
+// JavaClass: class to create. cpp() accepts any java.util.Set or java.util.Map.
 
-template <typename JC, typename JI, typename JE, typename Set>
+template <typename JavaClass, typename JE, typename Set>
 struct convert_set
 {
-	static Set cpp(ref<JI> c)
+	static Set cpp(ref<> obj)
 	{
 		Set s;
 
-		for (ref<JE> e : range<JE>(c))
+		detail::for_each_element<JE>(static_pointer_cast<java_util_collection>(obj), s, [&](ref<JE> e)
+		{
 			s.emplace_hint(s.end(), convert_cpp<typename Set::value_type>(e));
+		});
 
 		return s;
 	}
 
-	static ref<JI> jni(const Set& s)
+	static ref<JavaClass> jni(const Set& s)
 	{
-		auto c = detail::new_container<JC>(s.size());
-		ref<java_util_collection> collection = c;
+		auto obj = detail::new_container<JavaClass>(s.size());
+		ref<java_util_collection> collection = obj;
 
 		for (auto& e : s)
 			collection->call_method<"add", jboolean(ref<>)>(convert_jni<ref<JE>>(e));
 
-		return std::move(c);
+		return obj;
 	}
 };
 
-template <typename JC, typename JI, typename JK, typename JV, typename Map>
+template <typename JavaClass, typename JK, typename JV, typename Map>
 struct convert_map
 {
-	static Map cpp(ref<JI> jm)
+	static Map cpp(ref<> obj)
 	{
 		Map m;
-		ref<java_util_map> map = jm;
+		auto entries = static_pointer_cast<java_util_map>(obj)->call_method<"entrySet", ref<java_util_set>()>();
 
-		for (ref<> e : range(map->call_method<"entrySet", ref<java_util_set>()>()))
+		detail::for_each_element<java_util_map_entry>(entries, m, [&](ref<java_util_map_entry> e)
 		{
-			auto entry = static_pointer_cast<java_util_map_entry>(e);
-
 			m.emplace_hint
 			(
 				m.end(),
-				convert_cpp<typename Map::key_type>(static_pointer_cast<JK>(entry->call_method<"getKey", ref<>()>())),
-				convert_cpp<typename Map::mapped_type>(static_pointer_cast<JV>(entry->call_method<"getValue", ref<>()>()))
+				convert_cpp<typename Map::key_type>(e->call_method<"getKey", ref<erased<JK>>()>()),
+				convert_cpp<typename Map::mapped_type>(e->call_method<"getValue", ref<erased<JV>>()>())
 			);
-		}
+		});
 
 		return m;
 	}
 
-	static ref<JI> jni(const Map& m)
+	static ref<JavaClass> jni(const Map& m)
 	{
-		auto jm = detail::new_container<JC>(m.size());
-		ref<java_util_map> map = jm;
+		auto obj = detail::new_container<JavaClass>(m.size());
+		ref<java_util_map> map = obj;
 
 		for (auto& [k, v] : m)
 			map->call_method<"put", ref<>(ref<>, ref<>)>(convert_jni<ref<JK>>(k), convert_jni<ref<JV>>(v));
 
-		return std::move(jm);
+		return obj;
 	}
 };
 
-// Specializations match any type of the same Java class, see above.
+// Specializations match any type of the same Java class, see above:
+// either the class created from this C++ container (used by generated bindings), or the interface.
 
-template <same_class_as<java_util_treemap> J, typename JK, typename JV, typename K, typename V, typename C, typename A>
+template <typename J, typename JavaClass, typename Interface>
+concept class_or_interface = same_class_as<J, JavaClass> || same_class_as<J, Interface>;
+
+template <class_or_interface<java_util_treemap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename C, typename A>
 struct convert<ref<parameterized<J, JK, JV>>, std::map<K, V, C, A>>
-	: convert_map<java_util_treemap, java_util_treemap, JK, JV, std::map<K, V, C, A>> {};
+	: convert_map<java_util_treemap, JK, JV, std::map<K, V, C, A>> {};
 
-// currently used only manually, not in generated bindings
-
-template <same_class_as<java_util_map> J, typename JK, typename JV, typename K, typename V, typename C, typename A>
-struct convert<ref<parameterized<J, JK, JV>>, std::map<K, V, C, A>>
-	: convert_map<java_util_treemap, java_util_map, JK, JV, std::map<K, V, C, A>> {};
-
-template <same_class_as<java_util_hashmap> J, typename JK, typename JV, typename K, typename V, typename H, typename KE, typename A>
+template <class_or_interface<java_util_hashmap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename H, typename KE, typename A>
 struct convert<ref<parameterized<J, JK, JV>>, std::unordered_map<K, V, H, KE, A>>
-	: convert_map<java_util_hashmap, java_util_hashmap, JK, JV, std::unordered_map<K, V, H, KE, A>> {};
+	: convert_map<java_util_hashmap, JK, JV, std::unordered_map<K, V, H, KE, A>> {};
 
-template <same_class_as<java_util_treeset> J, typename JE, typename K, typename C, typename A>
+template <class_or_interface<java_util_treeset, java_util_set> J, typename JE, typename K, typename C, typename A>
 struct convert<ref<parameterized<J, JE>>, std::set<K, C, A>>
-	: convert_set<java_util_treeset, java_util_treeset, JE, std::set<K, C, A>> {};
+	: convert_set<java_util_treeset, JE, std::set<K, C, A>> {};
 
-template <same_class_as<java_util_hashset> J, typename JE, typename K, typename H, typename KE, typename A>
+template <class_or_interface<java_util_hashset, java_util_set> J, typename JE, typename K, typename H, typename KE, typename A>
 struct convert<ref<parameterized<J, JE>>, std::unordered_set<K, H, KE, A>>
-	: convert_set<java_util_hashset, java_util_hashset, JE, std::unordered_set<K, H, KE, A>> {};
+	: convert_set<java_util_hashset, JE, std::unordered_set<K, H, KE, A>> {};
 
 template <typename Jni, typename Struct>
 	requires is_struct_v<Struct>
