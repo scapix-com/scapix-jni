@@ -157,6 +157,56 @@ struct convert<ref<J>, Cpp> : convert_string
 {
 };
 
+// Views convert only from C++ to Java: there is no cpp(), it would return a view of a destroyed string.
+
+template <object_convertible_to<string> J>
+struct convert<ref<J>, std::string_view>
+{
+	static ref<string> jni(std::string_view str)
+	{
+		return convert_string::jni(str);
+	}
+};
+
+// UTF-16 code units are copied as is: no transcoding, unpaired surrogates are preserved.
+
+struct convert_u16string
+{
+	static_assert(sizeof(char16_t) == sizeof(jchar));
+
+	static std::u16string cpp(ref<string> obj)
+	{
+		std::u16string str(static_cast<std::size_t>(obj->length()), char16_t());
+		obj->get_region(0, std::span(reinterpret_cast<jchar*>(str.data()), str.size()));
+		return str;
+	}
+
+	static ref<string> jni(std::u16string_view str)
+	{
+		if (str.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
+			throw std::length_error("scapix::jni::convert_u16string::jni");
+
+		return string::new_string(std::span(reinterpret_cast<const jchar*>(str.data()), str.size()));
+	}
+};
+
+// Types convertible to both std::string and std::u16string use convert_string.
+
+template <std::convertible_to<std::u16string> Cpp, object_convertible_to<string> J>
+	requires (!std::convertible_to<Cpp, std::string>)
+struct convert<ref<J>, Cpp> : convert_u16string
+{
+};
+
+template <object_convertible_to<string> J>
+struct convert<ref<J>, std::u16string_view>
+{
+	static ref<string> jni(std::u16string_view str)
+	{
+		return convert_u16string::jni(str);
+	}
+};
+
 template <fixed_string ClassName, typename CppPrimitive, typename JniPrimitive, fixed_string MethodName>
 struct convert_primitive_object
 {

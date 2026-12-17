@@ -302,3 +302,105 @@ TEST_CASE("string conversion", "[string][convert]")
 		CHECK(s.empty());
 	}
 }
+
+TEST_CASE("string conversion: std::u16string", "[string][convert]")
+{
+	SECTION("round trip")
+	{
+		const std::u16string original = u"a\u05D0\U0001F600";
+		jni::ref<jni::string> j = original;
+		CHECK(to_u16(j->chars()) == original);
+		std::u16string s = j;
+		CHECK(s == original);
+	}
+
+	SECTION("empty")
+	{
+		jni::ref<jni::string> j = std::u16string();
+		REQUIRE(j);
+		CHECK(j->length() == 0);
+		std::u16string s = j;
+		CHECK(s.empty());
+	}
+
+	SECTION("embedded null")
+	{
+		const std::u16string original(u"a\0b", 3);
+		jni::ref<jni::string> j = original;
+		CHECK(j->length() == 3);
+		std::u16string s = j;
+		CHECK(s == original);
+	}
+
+	SECTION("unpaired surrogates are preserved")
+	{
+		const std::u16string original{ u'a', char16_t(0xD800), u'b', char16_t(0xDC00), char16_t(0xDC00), char16_t(0xD800) };
+		jni::ref<jni::string> j = original;
+		CHECK(to_u16(j->chars()) == original);
+		std::u16string s = j;
+		CHECK(s == original);
+	}
+
+	SECTION("literal")
+	{
+		jni::ref<jni::string> j = u"abc";
+		CHECK(to_u16(j->chars()) == u"abc");
+	}
+
+	SECTION("null ref converts to empty string")
+	{
+		jni::ref<jni::string> j;
+		std::u16string s = j;
+		CHECK(s.empty());
+	}
+
+	SECTION("std::vector")
+	{
+		const std::vector<std::u16string> original{ u"a", u"\u05D0" };
+		jni::ref<jni::array<jni::string>> j = original;
+		std::vector<std::u16string> v = j;
+		CHECK(v == original);
+	}
+}
+
+TEST_CASE("string conversion: views", "[string][convert]")
+{
+	using ref = jni::ref<jni::string>;
+
+	// C++ to Java only: view of a temporary string would dangle.
+
+	static_assert(std::is_convertible_v<std::string_view, ref>);
+	static_assert(std::is_convertible_v<std::u16string_view, ref>);
+	static_assert(!std::is_convertible_v<ref, std::string_view>);
+	static_assert(!std::is_convertible_v<ref, std::u16string_view>);
+
+	SECTION("std::string_view")
+	{
+		ref j = std::string_view("a\xD7\x90" "bc").substr(0, 3); // not null terminated
+		CHECK(to_u16(j->chars()) == u"a\u05D0");
+	}
+
+	SECTION("std::u16string_view")
+	{
+		ref j = std::u16string_view(u"a\u05D0bc").substr(0, 2);
+		CHECK(to_u16(j->chars()) == u"a\u05D0");
+	}
+
+	SECTION("default constructed view converts to empty string")
+	{
+		ref j = std::string_view();
+		REQUIRE(j);
+		CHECK(j->length() == 0);
+
+		ref j16 = std::u16string_view();
+		REQUIRE(j16);
+		CHECK(j16->length() == 0);
+	}
+
+	SECTION("std::vector")
+	{
+		jni::ref<jni::array<jni::string>> j = std::vector<std::string_view>{ "a", "b" };
+		std::vector<std::string> v = j;
+		CHECK(v == std::vector<std::string>{ "a", "b" });
+	}
+}
