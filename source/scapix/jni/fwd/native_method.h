@@ -156,7 +156,7 @@ constexpr auto native_method(compile_time_string auto&& name, auto ptr)
 template <android_critical_native_method_type Type>
 constexpr auto android_critical_native_method(compile_time_string auto&& name, Type* ptr)
 {
-	return detail::native_method<Type, true>(name, ptr);
+	return detail::native_method<remove_function_qualifiers_t<Type>, true>(name, ptr);
 }
 
 } // namespace scapix::jni

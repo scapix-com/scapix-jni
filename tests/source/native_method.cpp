@@ -136,6 +136,7 @@ void throw_java(jni::ref<jni::class_>, jni::ref<jni::string> message) { native_t
 // android @CriticalNative (not supported by desktop JVM, compile time checks only)
 
 jint critical_add(jint a, jint b) { return a + b; }
+jint critical_neg(jint a) noexcept { return -a; }
 
 // native_method_info
 
@@ -245,6 +246,16 @@ static_assert(check_info<m_to_weak, jni::ref<>(jni::ref<>), jni::weak_ref<>(*)(c
 constexpr auto m_critical_add = jni::android_critical_native_method("criticalAdd", &critical_add);
 
 static_assert(check_info<m_critical_add, jint(jint, jint), jint(*)(jint, jint), true>);
+
+// noexcept is not part of JNI type: signature_v has no noexcept specialization
+
+constexpr auto m_critical_neg = jni::android_critical_native_method("criticalNeg", &critical_neg);
+
+static_assert(check_info<m_critical_neg, jint(jint), jint(*)(jint) noexcept, true>);
+
+// registration compiles (never called: desktop JVM)
+
+[[maybe_unused]] constexpr auto register_critical_natives = &jni::native_methods<native_test::class_name, m_critical_add, m_critical_neg>::register_natives;
 
 // Java method returns void if and only if C++ function does:
 // otherwise native method would return an uninitialized value to Java (or discard C++ result).
