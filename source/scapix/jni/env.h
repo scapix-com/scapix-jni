@@ -129,9 +129,18 @@ inline jint detach_current_thread() noexcept
 	if (!detail::attached)
 		return JNI_OK;
 
-	detail::env_ptr = nullptr;
-	detail::attached = false;
-	return detail::jvm()->DetachCurrentThread();
+	jint r = detail::jvm()->DetachCurrentThread();
+
+	// After DetachCurrentThread(): it may run Java code (uncaught exception handler), and native methods called by it set env_ptr.
+	// If it fails (HotSpot: Java frames on the stack), thread is still attached and still ours: detached on exit.
+
+	if (r == JNI_OK)
+	{
+		detail::env_ptr = nullptr;
+		detail::attached = false;
+	}
+
+	return r;
 }
 
 namespace detail {

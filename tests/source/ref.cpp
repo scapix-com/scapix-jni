@@ -13,6 +13,7 @@
 #include <scapix/jni/monitor.h>
 #include <scapix/jni/env.h>
 #include <scapix/jni/class_loader.h>
+#include <scapix/jni/native_method.h>
 
 #include "test_class.h"
 
@@ -275,3 +276,85 @@ TEST_CASE("native thread attached by other code is not taken over", "[thread]")
 	CHECK(detach_result == JNI_OK);
 	CHECK(still_attached);
 }
+
+namespace {
+
+// tests/java/com/scapix/test/DetachTest.java
+
+using detach_test = jni::object<"com/scapix/test/DetachTest">;
+
+bool uncaught_handled = false;
+bool env_kept = false;
+
+void handled(jni::ref<jni::class_>) { uncaught_handled = true; }
+
+jint detach(jni::ref<jni::class_>)
+{
+	jint r = jni::detach_current_thread();
+	env_kept = jni::detail::env_ptr != nullptr;
+	return r;
+}
+
+using detach_test_natives = jni::native_methods<detach_test::class_name, jni::native_method("handled", &handled), jni::native_method("detach", &detach)>;
+
+} // namespace
+
+TEST_CASE("native thread detached by us has no stale JNIEnv after native method called by uncaught exception handler", "[thread]")
+{
+	detach_test_natives::register_natives();
+
+	jint detach_result = JNI_ERR;
+	bool stale = true;
+
+	std::thread([&]
+	{
+		if (jni::attach_current_thread() != JNI_OK)
+			return;
+
+		detach_test::call_static_method<"installUncaughtHandler", void()>();
+
+		// pending exception: DetachCurrentThread() runs the uncaught exception handler
+		JNIEnv* env = jni::detail::env();
+		env->ThrowNew(env->FindClass("java/lang/RuntimeException"), "uncaught");
+
+		detach_result = jni::detach_current_thread();
+		stale = jni::detail::env_ptr != nullptr;
+	}).join();
+
+	CHECK(detach_result == JNI_OK);
+	CHECK(uncaught_handled);
+	CHECK_FALSE(stale);
+}
+
+// Android (ART) aborts on DetachCurrentThread() with Java frames on the stack.
+
+#ifndef __ANDROID__
+
+TEST_CASE("native thread attached by us stays attached and is detached on exit if detach fails", "[thread]")
+{
+	using java_lang_thread = jni::object<"java/lang/Thread">;
+
+	detach_test_natives::register_natives();
+
+	jni::global_ref<java_lang_thread> java_thread;
+	jint detach_result = JNI_OK;
+	bool owned = false;
+
+	std::thread([&]
+	{
+		if (jni::attach_current_thread() != JNI_OK)
+			return;
+
+		java_thread = java_lang_thread::call_static_method<"currentThread", jni::ref<java_lang_thread>()>();
+		detach_result = detach_test::call_static_method<"callDetach", jint()>();
+		owned = jni::detail::attached;
+	}).join();
+
+	CHECK(detach_result == JNI_ERR);
+	CHECK(env_kept);
+	CHECK(owned);
+	REQUIRE(java_thread);
+	CHECK_FALSE(java_thread->call_method<"isAlive", jboolean()>());
+}
+
+#endif
