@@ -289,6 +289,43 @@ TEST_CASE("convert collections: empty, null and many elements", "[convert]")
 	}
 }
 
+TEST_CASE("convert collections: ref elements own their references", "[convert]")
+{
+	using jni::scope;
+	using ref = jni::ref<jni::string>;
+
+	// REQUIRE: using a dangling reference aborts JVM (-Xcheck:jni).
+
+	SECTION("std::vector")
+	{
+		jni::ref<jni::array<jni::string>> j = std::vector<std::string>{ "a" };
+		auto v = jni::convert_cpp<std::vector<ref>>(j);
+		REQUIRE(v.size() == 1);
+		REQUIRE(v[0].get_scope() == scope::local);
+		CHECK(std::string(v[0]) == "a");
+	}
+
+	SECTION("std::unordered_set")
+	{
+		jni::ref<jni::parameterized<jni::java_util_set, jni::string>> j = std::unordered_set<std::string>{ "a" };
+		auto s = jni::convert_cpp<std::unordered_set<ref>>(j);
+		REQUIRE(s.size() == 1);
+		REQUIRE(s.begin()->get_scope() == scope::local);
+		CHECK(std::string(*s.begin()) == "a");
+	}
+
+	SECTION("std::unordered_map")
+	{
+		jni::ref<jni::parameterized<jni::java_util_map, jni::string, jni::string>> j = std::unordered_map<std::string, std::string>{ { "k", "v" } };
+		auto m = jni::convert_cpp<std::unordered_map<ref, ref>>(j);
+		REQUIRE(m.size() == 1);
+		REQUIRE(m.begin()->first.get_scope() == scope::local);
+		REQUIRE(m.begin()->second.get_scope() == scope::local);
+		CHECK(std::string(m.begin()->first) == "k");
+		CHECK(std::string(m.begin()->second) == "v");
+	}
+}
+
 TEST_CASE("convert std::vector: only elements of the same size and kind", "[convert]")
 {
 	enum class color : std::int32_t { red = 1, green = 2 };

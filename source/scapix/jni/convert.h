@@ -369,7 +369,7 @@ struct convert_set
 
 		detail::for_each_element<JE>(static_pointer_cast<java_util_collection>(obj), s, [&](ref<JE> e)
 		{
-			s.emplace_hint(s.end(), convert_cpp<typename Set::value_type>(e));
+			s.emplace_hint(s.end(), convert_cpp<typename Set::value_type>(std::move(e)));
 		});
 
 		return s;
