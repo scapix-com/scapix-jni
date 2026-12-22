@@ -32,7 +32,7 @@ using illegal_state_exception = jni::object<"java/lang/IllegalStateException", j
 
 void throw_illegal_state(const char* message)
 {
-	test_class::call_static_method<"throwIllegalState", void(jni::ref<jni::string>)>(message);
+	test_class::call_static_method<"throwIllegalState", void(jni::string)>(message);
 }
 
 }
@@ -100,7 +100,7 @@ TEST_CASE("JNI error is thrown as jni::error, or jni::java_exception with pendin
 
 TEST_CASE("jni::java_exception(throwable): thrown from C++, its Java exception is set pending", "[exception]")
 {
-	jni::java_exception e(jni::new_object<illegal_state_exception, void(jni::ref<jni::string>)>("from C++"));
+	jni::java_exception e(jni::new_object<illegal_state_exception, void(jni::string)>("from C++"));
 	CHECK(std::string_view(e.what()) == "java.lang.IllegalStateException: from C++");
 	CHECK(e.instance_of<illegal_state_exception>());
 
@@ -167,7 +167,7 @@ TEST_CASE("C++ exception is released when CppException is garbage collected", "[
 		catch (...)
 		{
 			auto e = jni::cpp_exception::new_object(std::current_exception());
-			CHECK_THAT(std::string(e->call_method<"getMessage", jni::ref<jni::string>()>()), Catch::Matchers::EndsWith("tracked_error: tracked"));
+			CHECK_THAT(std::string(e->call_method<"getMessage", jni::string()>()), Catch::Matchers::EndsWith("tracked_error: tracked"));
 		}
 	}
 
@@ -183,14 +183,14 @@ TEST_CASE("C++ exception is released when CppException is garbage collected", "[
 TEST_CASE("exception from constructor", "[exception]")
 {
 	using integer = jni::object<"java/lang/Integer">;
-	CHECK_THROWS_WITH((jni::new_object<integer, void(jni::ref<jni::string>)>("not a number")), StartsWith("java.lang.NumberFormatException"));
+	CHECK_THROWS_WITH((jni::new_object<integer, void(jni::string)>("not a number")), StartsWith("java.lang.NumberFormatException"));
 }
 
 TEST_CASE("throwable::set_pending", "[exception]")
 {
 	using runtime_exception = jni::object<"java/lang/RuntimeException", jni::throwable>;
 
-	jni::new_object<runtime_exception, void(jni::ref<jni::string>)>("thrown from C++")->set_pending();
+	jni::new_object<runtime_exception, void(jni::string)>("thrown from C++")->set_pending();
 
 	REQUIRE(jni::detail::env()->ExceptionCheck());
 	CHECK_THROWS_WITH(jni::detail::check_exception(), "java.lang.RuntimeException: thrown from C++");
@@ -294,7 +294,7 @@ TEST_CASE("detail::set_pending_exception(p): CppException, unwrapped by any chec
 
 	REQUIRE(pending->is_instance_of<jni::cpp_exception>());
 
-	std::string message = pending->call_method<"getMessage", jni::ref<jni::string>()>();
+	std::string message = pending->call_method<"getMessage", jni::string()>();
 	CHECK(message == "scapix::jni::error: JNI function failed");
 
 	pending->set_pending();

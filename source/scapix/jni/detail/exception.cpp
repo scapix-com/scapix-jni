@@ -40,7 +40,7 @@ std::string describe(ref<throwable> e)
 	{
 		try
 		{
-			s = convert_cpp<std::string>(e->call_method<"toString", ref<string>()>());
+			s = convert_cpp<std::string>(e->call_method<"toString", string()>());
 		}
 		catch (...)
 		{
@@ -165,7 +165,7 @@ void set_pending_exception(std::exception_ptr p, bool native) noexcept
 		if (native && cpp_exception_class)
 			cpp_exception::new_object(std::move(p))->set_pending();
 		else
-			new_object<runtime_exception, void(ref<string>)>(convert_string::jni(exception_message(p)))->set_pending();
+			new_object<runtime_exception, void(string)>(convert_string::jni(exception_message(p)))->set_pending();
 	}
 	catch (...)
 	{

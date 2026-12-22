@@ -47,10 +47,10 @@ using natives = jni::native_methods
 <
 	class_name,
 	jni::native_method<void(), void()>("_init", init<class_name, shape>),
-	jni::native_method<jni::ref<jni::string>()>("name", &shape::name),
-	jni::native_method<jni::ref<java_shape>()>("make", &make),
-	jni::native_method<jni::ref<java_shape>(jni::ref<java_shape>)>("keep", &keep),
-	jni::native_method<jni::ref<jni::string>(jni::ref<java_shape>)>("callName", &call_name),
+	jni::native_method<jni::string()>("name", &shape::name),
+	jni::native_method<java_shape()>("make", &make),
+	jni::native_method<java_shape(java_shape)>("keep", &keep),
+	jni::native_method<jni::string(java_shape)>("callName", &call_name),
 	jni::native_method<void()>("forget", &forget)
 >;
 
@@ -75,27 +75,27 @@ TEST_CASE("cpp_object: Java object of wrapper class", "[cpp_object]")
 
 	REQUIRE(s);
 	CHECK(s->name() == "shape");
-	CHECK(std::string(j->call_method<"name", jni::ref<jni::string>()>()) == "shape");
-	CHECK(std::string(java_shape::call_static_method<"callName", jni::ref<jni::string>(jni::ref<java_shape>)>(j)) == "shape");
+	CHECK(std::string(j->call_method<"name", jni::string()>()) == "shape");
+	CHECK(std::string(java_shape::call_static_method<"callName", jni::string(java_shape)>(j)) == "shape");
 
 	// C++ object returned to Java finds the same wrapper.
 
-	CHECK(jni::convert_jni<jni::ref<java_shape>>(s) == j);
+	CHECK(jni::convert_jni<java_shape>(s) == j);
 }
 
 TEST_CASE("cpp_object: null", "[cpp_object]")
 {
 	CHECK_FALSE(jni::convert_cpp<std::shared_ptr<shape>>(jni::ref<java_shape>()));
-	CHECK_FALSE(jni::convert_jni<jni::ref<java_shape>>(std::shared_ptr<shape>()));
+	CHECK_FALSE(jni::convert_jni<java_shape>(std::shared_ptr<shape>()));
 }
 
 TEST_CASE("cpp_object: object identity", "[cpp_object]")
 {
 	register_natives();
 
-	auto a = java_shape::call_static_method<"make", jni::ref<java_shape>()>();
-	auto b = java_shape::call_static_method<"keep", jni::ref<java_shape>(jni::ref<java_shape>)>(a);
-	auto c = java_shape::call_static_method<"make", jni::ref<java_shape>()>();
+	auto a = java_shape::call_static_method<"make", java_shape()>();
+	auto b = java_shape::call_static_method<"keep", java_shape(java_shape)>(a);
+	auto c = java_shape::call_static_method<"make", java_shape()>();
 
 	CHECK(a == b);
 	CHECK(a != c);
@@ -158,8 +158,8 @@ TEST_CASE("cpp_object: object returned to Java while previous wrapper is pending
 	{
 		jni::local_frame frame(16);
 
-		auto j = jni::convert_jni<jni::ref<java_shape>>(s);
-		reachable = jni::new_object<weak_reference, void(jni::ref<>)>(j);
+		auto j = jni::convert_jni<java_shape>(s);
+		reachable = jni::new_object<weak_reference, void(jni::object<>)>(j);
 	}
 
 	REQUIRE(s.use_count() == 2); // s and the wrapper
@@ -169,14 +169,14 @@ TEST_CASE("cpp_object: object returned to Java while previous wrapper is pending
 	for (int i = 0; i < 20 && !collected; ++i)
 	{
 		java_system::call_static_method<"gc", void()>();
-		collected = !reachable->call_method<"get", jni::ref<>()>();
+		collected = !reachable->call_method<"get", jni::object<>()>();
 	}
 
 	REQUIRE(collected);
 
 	// Previous wrapper keeps its reference until its cleanup, new wrapper gets its own.
 
-	auto j = jni::convert_jni<jni::ref<java_shape>>(s);
+	auto j = jni::convert_jni<java_shape>(s);
 
 	REQUIRE(j);
 	CHECK(s.use_count() == 3);
@@ -189,8 +189,8 @@ TEST_CASE("cpp_object: object returned to Java while previous wrapper is pending
 		collect();
 
 	CHECK(s.use_count() == 2); // s and the new wrapper
-	CHECK(std::string(j->call_method<"name", jni::ref<jni::string>()>()) == "shape");
-	CHECK(jni::convert_jni<jni::ref<java_shape>>(s) == j);
+	CHECK(std::string(j->call_method<"name", jni::string()>()) == "shape");
+	CHECK(jni::convert_jni<java_shape>(s) == j);
 }
 
 } // namespace cpp_object_test

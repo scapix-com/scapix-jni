@@ -24,6 +24,8 @@ struct is_struct<T, std::void_t<typename struct_<T>::fields>> : std::true_type {
 template <typename T>
 constexpr bool is_struct_v = is_struct<T>::value;
 
+// Type: Java type of the field, like string (not ref<string>) or jint.
+
 template <typename Type, fixed_string Name, auto Ptr>
 struct field
 {

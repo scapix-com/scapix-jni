@@ -4,29 +4,43 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <thread>
 #include <scapix/jni/java_exception.h>
 #include <scapix/jni/native_method.h>
 #include <scapix/jni/local_frame.h>
 #include <scapix/jni/cpp_function.h>
+#include <scapix/jni/generics.h>
 #include <scapix/jni/string.h>
 
 namespace jni = scapix::jni;
 
 // tests/java/com/scapix/test/IntFunction.java
 // tests/java/com/scapix/test/StringPredicate.java
+// tests/java/com/scapix/test/Transform.java
 
 namespace function_test {
 
 using int_function = jni::functional_interface<"com/scapix/test/IntFunction", jint(jint)>;
 using int_function_impl = jni::cpp_function_impl<"com/scapix/test/IntFunction", jint(jint), "call">;
 
-using string_predicate = jni::functional_interface<"com/scapix/test/StringPredicate", jboolean(jni::ref<jni::string>), "test">;
-using string_predicate_impl = jni::cpp_function_impl<"com/scapix/test/StringPredicate", jboolean(jni::ref<jni::string>), "test">;
+using string_predicate = jni::functional_interface<"com/scapix/test/StringPredicate", jboolean(jni::string), "test">;
+using string_predicate_impl = jni::cpp_function_impl<"com/scapix/test/StringPredicate", jboolean(jni::string), "test">;
+
+// Transform<String>: String apply(String) is Object apply(Object) in JNI signature.
+
+using string_transform = jni::functional_interface<"com/scapix/test/Transform", jni::erased<jni::string>(jni::erased<jni::string>), "apply">;
+using string_transform_impl = jni::cpp_function_impl<"com/scapix/test/Transform", jni::erased<jni::string>(jni::erased<jni::string>), "apply">;
 
 void register_natives()
 {
-	static const bool registered = (int_function_impl::native_methods::register_natives(), string_predicate_impl::native_methods::register_natives(), true);
+	static const bool registered =
+	(
+		int_function_impl::native_methods::register_natives(),
+		string_predicate_impl::native_methods::register_natives(),
+		string_transform_impl::native_methods::register_natives(),
+		true
+	);
 	(void)registered;
 }
 
@@ -45,10 +59,10 @@ TEST_CASE("function: C++ -> Java -> C++ unwraps std::function", "[function]")
 	register_natives();
 
 	std::function<jint(jint)> f = add{ 10 };
-	auto j = jni::convert_jni<jni::ref<int_function>>(f);
+	auto j = jni::convert_jni<int_function>(f);
 
 	CHECK(j->is_instance_of<int_function_impl>());
-	CHECK(int_function::call_static_method<"apply", jint(jni::ref<int_function>, jint)>(j, 1) == 11);
+	CHECK(int_function::call_static_method<"apply", jint(int_function, jint)>(j, 1) == 11);
 
 	auto g = jni::convert_cpp<std::function<jint(jint)>>(j);
 
@@ -58,12 +72,12 @@ TEST_CASE("function: C++ -> Java -> C++ unwraps std::function", "[function]")
 
 TEST_CASE("function: Java -> C++ -> Java unwraps Java object", "[function]")
 {
-	auto j = int_function::call_static_method<"twice", jni::ref<int_function>()>();
+	auto j = int_function::call_static_method<"twice", int_function()>();
 	auto f = jni::convert_cpp<std::function<jint(jint)>>(j);
 
 	CHECK(f(21) == 42);
 
-	auto j2 = jni::convert_jni<jni::ref<int_function>>(f);
+	auto j2 = jni::convert_jni<int_function>(f);
 
 	CHECK(j2 == j);
 	CHECK(j2.get_scope() == jni::scope::local);
@@ -74,7 +88,7 @@ TEST_CASE("function: different C++ signature is wrapped", "[function]")
 	register_natives();
 
 	std::function<jint(jint)> f = add{ 10 };
-	auto j = jni::convert_jni<jni::ref<int_function>>(f);
+	auto j = jni::convert_jni<int_function>(f);
 
 	auto g = jni::convert_cpp<std::function<jint(number)>>(j);
 
@@ -96,14 +110,14 @@ TEST_CASE("function: different C++ signatures share Java class", "[function]")
 	std::function<jint(jint)> f = add{ 10 };
 	std::function<jint(number)> g = add_number{ 20 };
 
-	auto jf = jni::convert_jni<jni::ref<int_function>>(f);
-	auto jg = jni::convert_jni<jni::ref<int_function>>(g);
+	auto jf = jni::convert_jni<int_function>(f);
+	auto jg = jni::convert_jni<int_function>(g);
 
 	CHECK(jf->is_instance_of<int_function_impl>());
 	CHECK(jg->is_instance_of<int_function_impl>());
 
-	CHECK(int_function::call_static_method<"apply", jint(jni::ref<int_function>, jint)>(jf, 1) == 11);
-	CHECK(int_function::call_static_method<"apply", jint(jni::ref<int_function>, jint)>(jg, 1) == 21);
+	CHECK(int_function::call_static_method<"apply", jint(int_function, jint)>(jf, 1) == 11);
+	CHECK(int_function::call_static_method<"apply", jint(int_function, jint)>(jg, 1) == 21);
 
 	auto g2 = jni::convert_cpp<std::function<jint(number)>>(jg);
 
@@ -124,7 +138,7 @@ TEST_CASE("function: C++ function is released when Java object is garbage collec
 		std::function<jint(jint)> f = [token](jint v) { return v; };
 		token.reset();
 
-		CHECK(jni::convert_jni<jni::ref<int_function>>(std::move(f)));
+		CHECK(jni::convert_jni<int_function>(std::move(f)));
 	}
 
 	for (int i = 0; i < 100 && !released.expired(); ++i)
@@ -146,14 +160,33 @@ TEST_CASE("function: reference argument is passed as is, not converted", "[funct
 	jni::global_ref<jni::string> s = jni::string::new_string_utf("text");
 
 	std::function<jboolean(jni::ref<jni::string>)> same = [&](jni::ref<jni::string> a) -> jboolean { return a == s; };
-	auto j = jni::convert_jni<jni::ref<string_predicate>>(same);
+	auto j = jni::convert_jni<string_predicate>(same);
 
 	CHECK(j->call(s) == JNI_TRUE);
 }
 
+TEST_CASE("function: generic Java interface, erased signature", "[function]")
+{
+	register_natives();
+
+	SECTION("C++ -> Java")
+	{
+		std::function<std::string(std::string)> f = [](std::string s) { return s + "!"; };
+		auto j = jni::convert_jni<string_transform>(f);
+		CHECK(std::string(string_transform::call_static_method<"applyString", jni::string(string_transform, jni::string)>(j, "text")) == "text!");
+	}
+
+	SECTION("Java -> C++")
+	{
+		auto j = string_transform::call_static_method<"twice", string_transform()>();
+		auto f = jni::convert_cpp<std::function<std::string(std::string)>>(j);
+		CHECK(f("ab") == "abab");
+	}
+}
+
 TEST_CASE("function: null", "[function]")
 {
-	CHECK(!jni::convert_jni<jni::ref<int_function>>(std::function<jint(jint)>()));
+	CHECK(!jni::convert_jni<int_function>(std::function<jint(jint)>()));
 	CHECK(!jni::convert_cpp<std::function<jint(jint)>>(jni::ref<int_function>()));
 }
 

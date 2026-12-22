@@ -33,12 +33,12 @@ public:
 
 	static void init(const char* anchor_class)
 	{
-		loader = class_::find_class(anchor_class)->call_method<"getClassLoader", ref<object<"java/lang/ClassLoader">>()>();
+		loader = class_::find_class(anchor_class)->call_method<"getClassLoader", object<"java/lang/ClassLoader">()>();
 	}
 
 	static local_ref<class_> find_class(const char* name)
 	{
-		return class_::call_static_method<"forName", ref<class_>(ref<string>, jboolean, ref<object<"java/lang/ClassLoader">>)>(string::new_string_utf(name), JNI_FALSE, loader);
+		return class_::call_static_method<"forName", class_(string, jboolean, object<"java/lang/ClassLoader">)>(string::new_string_utf(name), JNI_FALSE, loader);
 	}
 
 private:

@@ -5,6 +5,7 @@
 #include <utility>
 #include <scapix/jni/object_base.h>
 #include <scapix/jni/string.h>
+#include <scapix/jni/array.h>
 #include <scapix/jni/generics.h>
 #include <scapix/jni/class.h>
 #include <scapix/jni/convert.h>
@@ -56,23 +57,23 @@ class Object : public jni::object_base<"java/lang/Object">
 {
 public:
 
-	static jni::ref<Object> new_object() { return object_base::new_object(); }
-	jint hashCode() { return call_method<"hashCode", jint>(); }
+	static jni::ref<Object> new_object() { return object_base::new_object<void()>(); }
+	jint hashCode() { return call_method<"hashCode", jint()>(); }
 };
 
 class Number : public jni::object_base<"java/lang/Number", Object>
 {
 public:
 
-	jint intValue() { return call_method<"intValue", jint>(); }
+	jint intValue() { return call_method<"intValue", jint()>(); }
 };
 
 class Integer : public jni::object_base<"java/lang/Integer", Number>
 {
 public:
 
-	static jni::ref<Integer> new_object(jint value) { return object_base::new_object(value); }
-	static jni::ref<Integer> valueOf(jint i) { return call_static_method<"valueOf", jni::ref<Integer>>(i); }
+	static jni::ref<Integer> new_object(jint value) { return object_base::new_object<void(jint)>(value); }
+	static jni::ref<Integer> valueOf(jint i) { return call_static_method<"valueOf", Integer(jint)>(i); }
 	static jint MAX_VALUE() { return get_static_field<"MAX_VALUE", jint>(); }
 };
 
@@ -83,14 +84,26 @@ class ArrayList : public jni::object_base<"java/util/ArrayList", Object>
 
 public:
 
-	static jni::ref<ArrayList<E>> new_object() { return object_base::new_object(); }
-	static jni::ref<ArrayList<E>> new_object(jint initialCapacity) { return object_base::new_object(initialCapacity); }
-	jint size() { return object_base::call_method<"size", jint>(); }
-	jboolean add(jni::ref<E> e) { return object_base::call_method<"add", jboolean>(jni::ref<jni::erased<E>>(e)); }
-	jni::ref<E> get(jint index) { return object_base::call_method<"get", jni::ref<jni::erased<E>>>(index); }
+	static jni::ref<ArrayList<E>> new_object() { return object_base::new_object<void()>(); }
+	static jni::ref<ArrayList<E>> new_object(jint initialCapacity) { return object_base::new_object<void(jint)>(initialCapacity); }
+	jint size() { return object_base::call_method<"size", jint()>(); }
+	jboolean add(jni::ref<E> e) { return object_base::call_method<"add", jboolean(jni::erased<E>)>(e); }
+	jni::ref<E> get(jint index) { return object_base::call_method<"get", jni::erased<E>(jint)>(index); }
+
+	template <typename T>
+	jni::ref<jni::array<T>> toArray(jni::ref<jni::array<T>> a) { return object_base::call_method<"toArray", jni::array<jni::erased<T>>(jni::array<jni::erased<T>>)>(a); }
 };
 
-// Signature-deducing members are not accessible outside of generated classes.
+// Members of object_base are not accessible outside of generated classes.
+
+template <typename T, typename Type, typename ...Args>
+constexpr bool has_low_level_new_object = requires (Args... args) { T::template new_object<Type>(args...); };
+
+static_assert(has_low_level_new_object<jni::object<"java/lang/Integer">, void(jint), jint>);
+static_assert(!has_low_level_new_object<jni::object_base<"java/lang/Integer">, void(jint), jint>);
+static_assert(!has_low_level_new_object<jni::object_base<"java/lang/Integer", Number>, void(jint), jint>);
+
+// new_object(args...) is declared only by generated classes.
 
 template <typename T, typename ...Args>
 constexpr bool has_new_object = requires (Args... args) { T::new_object(args...); };
@@ -145,6 +158,10 @@ TEST_CASE("object_base", "[object_base]")
 		CHECK(list->size() == 1);
 		CHECK(list->get(0)->intValue() == 5);
 		CHECK(ArrayList<Integer>::new_object()->size() == 0);
+
+		auto a = list->toArray(jni::array<Integer>::new_array(0));
+		REQUIRE(a->size() == 1);
+		CHECK(a[0]->intValue() == 5);
 	}
 }
 
@@ -181,7 +198,7 @@ TEST_CASE("raw_object", "[object_base]")
 
 	SECTION("class_object")
 	{
-		std::string name = jni::raw_object<Integer>::class_object()->call_method<"getName", jni::ref<jni::string>()>();
+		std::string name = jni::raw_object<Integer>::class_object()->call_method<"getName", jni::string()>();
 		CHECK(name == "java.lang.Integer");
 	}
 }

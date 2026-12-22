@@ -99,7 +99,7 @@ private:
 	void advance()
 	{
 		if (iterator->call_method<"hasNext", jboolean()>())
-			current = static_pointer_cast<E>(iterator->call_method<"next", ref<>()>());
+			current = static_pointer_cast<E>(iterator->call_method<"next", object<>()>());
 		else
 			*this = range_iterator(); // end
 	}
@@ -122,7 +122,7 @@ public:
 
 	iterator begin() const
 	{
-		return iterator(iterable ? iterable->call_method<"iterator", ref<java_util_iterator>()>() : nullptr);
+		return iterator(iterable ? iterable->call_method<"iterator", java_util_iterator()>() : nullptr);
 	}
 
 	std::default_sentinel_t end() const noexcept { return {}; }

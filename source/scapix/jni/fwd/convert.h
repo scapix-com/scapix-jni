@@ -14,26 +14,31 @@
 
 namespace scapix::jni {
 
-// Specializations: static Cpp cpp(Jni), static Jni jni(Cpp), or only one of them.
+// Conversion between values of Java type J and C++ type Cpp, for example convert<string, std::string>.
+//
+// Specializations: static Cpp cpp(ref<J>), static ref<J> jni(Cpp), or only one of them (for primitives, J instead of ref<J>).
 // cpp() is never called with null reference: convert_cpp() returns Cpp() instead.
 
-template <typename Jni, typename Cpp>
+template <typename J, typename Cpp>
 struct convert;
 
-// convert specialization for (possibly cv/ref qualified, erased) Jni and Cpp
+// convert specialization for (possibly erased) J and (possibly cv/ref qualified) Cpp
 
-template <typename Jni, typename Cpp>
-using convert_t = convert<remove_erased_t<std::remove_cvref_t<Jni>>, std::remove_cvref_t<Cpp>>;
+template <typename J, typename Cpp>
+using convert_t = convert<remove_erased_t<J>, std::remove_cvref_t<Cpp>>;
 
+// convert_jni<J>(cpp): J is Java type, returns its JNI value type (ref<J> or primitive).
+// convert_cpp<Cpp>(jni): Cpp is C++ type to return, including ref of any scope.
+//
 // ref to ref (same class, base class, or other scope) is not converted: the same reference is passed.
 
-template <typename Jni, typename Cpp>
-std::remove_cvref_t<Jni> convert_jni(Cpp&& cpp)
+template <java_type J, typename Cpp>
+value_t<J> convert_jni(Cpp&& cpp)
 {
-	if constexpr (ref_type<std::remove_cvref_t<Jni>> && ref_type<std::remove_cvref_t<Cpp>>)
-		return std::remove_cvref_t<Jni>(std::forward<Cpp>(cpp));
+	if constexpr (object_type<J> && ref_type<std::remove_cvref_t<Cpp>>)
+		return value_t<J>(std::forward<Cpp>(cpp));
 	else
-		return convert_t<Jni, Cpp>::jni(std::forward<Cpp>(cpp));
+		return convert_t<J, Cpp>::jni(std::forward<Cpp>(cpp));
 }
 
 template <typename Cpp, typename Jni>
@@ -52,7 +57,7 @@ std::remove_cvref_t<Cpp> convert_cpp(Jni&& jni)
 			if (!jni)
 				return {};
 
-		return convert_t<Jni, Cpp>::cpp(std::forward<Jni>(jni));
+		return convert_t<java_t<std::remove_cvref_t<Jni>>, Cpp>::cpp(std::forward<Jni>(jni));
 	}
 }
 

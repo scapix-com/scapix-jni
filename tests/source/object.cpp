@@ -23,7 +23,7 @@ TEST_CASE("class_object", "[object]")
 	{
 		auto cls = jni::string::class_object();
 		REQUIRE(cls);
-		std::string name = cls->call_method<"getName", jni::ref<jni::string>()>();
+		std::string name = cls->call_method<"getName", jni::string()>();
 		CHECK(name == "java.lang.String");
 	}
 
@@ -31,7 +31,7 @@ TEST_CASE("class_object", "[object]")
 	{
 		auto cls = test_class::class_object();
 		REQUIRE(cls);
-		std::string name = cls->call_method<"getName", jni::ref<jni::string>()>();
+		std::string name = cls->call_method<"getName", jni::string()>();
 		CHECK(name == "com.scapix.test.TestClass");
 	}
 
@@ -39,7 +39,7 @@ TEST_CASE("class_object", "[object]")
 	{
 		auto cls = jni::array<jni::string>::class_object();
 		REQUIRE(cls);
-		std::string name = cls->call_method<"getName", jni::ref<jni::string>()>();
+		std::string name = cls->call_method<"getName", jni::string()>();
 		CHECK(name == "[Ljava.lang.String;");
 	}
 
@@ -85,7 +85,7 @@ TEST_CASE("alloc_object", "[object]")
 	auto obj = jni::alloc_object<test_class>();
 	REQUIRE(obj);
 	CHECK(obj->get_field<"intField", jint>() == 0);
-	CHECK(!obj->get_field<"stringField", jni::ref<jni::string>>());
+	CHECK(!obj->get_field<"stringField", jni::string>());
 	CHECK(obj->call_method<"add", jint(jint, jint)>(2, 3) == 5);
 }
 
@@ -105,19 +105,19 @@ TEST_CASE("call methods", "[object]")
 
 	SECTION("static method with converted parameters")
 	{
-		std::string s = test_class::call_static_method<"concat", jni::ref<jni::string>(jni::ref<jni::string>, jni::ref<jni::string>)>("ab", std::string("cd"));
+		std::string s = test_class::call_static_method<"concat", jni::string(jni::string, jni::string)>("ab", std::string("cd"));
 		CHECK(s == "abcd");
 	}
 
 	SECTION("static method returning primitive array")
 	{
-		std::vector<int> v = test_class::call_static_method<"range", jni::ref<jni::array<jint>>(jint)>(4);
+		std::vector<int> v = test_class::call_static_method<"range", jni::array<jint>(jint)>(4);
 		CHECK(v == std::vector<int>{ 0, 1, 2, 3 });
 	}
 
 	SECTION("method of base class")
 	{
-		std::string s = obj->call_method<"toString", jni::ref<jni::string>()>();
+		std::string s = obj->call_method<"toString", jni::string()>();
 		CHECK(s.starts_with("com.scapix.test.TestClass@"));
 	}
 
@@ -145,15 +145,15 @@ TEST_CASE("fields", "[object]")
 
 	SECTION("object field")
 	{
-		std::string s = obj->get_field<"stringField", jni::ref<jni::string>>();
+		std::string s = obj->get_field<"stringField", jni::string>();
 		CHECK(s == "field");
 
-		obj->set_field<"stringField", jni::ref<jni::string>>(jni::string::new_string_utf("changed"));
-		s = obj->get_field<"stringField", jni::ref<jni::string>>();
+		obj->set_field<"stringField", jni::string>(jni::string::new_string_utf("changed"));
+		s = obj->get_field<"stringField", jni::string>();
 		CHECK(s == "changed");
 
-		obj->set_field<"stringField", jni::ref<jni::string>>(nullptr);
-		CHECK_FALSE(obj->get_field<"stringField", jni::ref<jni::string>>());
+		obj->set_field<"stringField", jni::string>(nullptr);
+		CHECK_FALSE(obj->get_field<"stringField", jni::string>());
 	}
 
 	SECTION("static field")
@@ -168,12 +168,12 @@ TEST_CASE("fields", "[object]")
 TEST_CASE("reflection", "[object]")
 {
 	auto method = test_class::to_reflected_method<"add", jint(jint, jint)>();
-	std::string name = method->call_method<"getName", jni::ref<jni::string>()>();
+	std::string name = method->call_method<"getName", jni::string()>();
 	CHECK(name == "add");
 	CHECK(jni::class_::from_reflected_method(method) == test_class::class_object()->get_method_id("add", "(II)I"));
 
 	auto field = test_class::to_reflected_static_field<"staticIntField", jint>();
-	name = field->call_method<"getName", jni::ref<jni::string>()>();
+	name = field->call_method<"getName", jni::string()>();
 	CHECK(name == "staticIntField");
 }
 

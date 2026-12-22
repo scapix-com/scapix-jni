@@ -20,8 +20,8 @@ namespace scapix::jni {
 // JNI type signature (field and method descriptor) of Java type: erased type,
 // not Java generic signature (like "Ljava/util/List<Ljava/lang/String;>;").
 //
-// Defined for Java types only (primitives, object types, arrays), not for JNI value types like ref<T>.
-// Method type R(Args...) uses JNI value types, mapped to Java types by to_java_type.
+// Defined for Java types only (primitives, object types, arrays, methods), not for JNI value types like ref<T>:
+// signature_v<string(jint, throwable)> == "(ILjava/lang/Throwable;)Ljava/lang/String;"
 //
 // Reference type: derived from its class name.
 // Array class names are already descriptors (like "[Ljava/lang/String;"), others are wrapped in "L...;".
@@ -58,7 +58,7 @@ template<> struct signature<jdouble>  { static constexpr fixed_string value = "D
 template <typename R, typename ...Args>
 struct signature<R(Args...)>
 {
-	static constexpr auto value = ("(" + ... + signature_v<to_java_type_t<Args>>) + (")" + signature_v<to_java_type_t<R>>);
+	static constexpr auto value = ("(" + ... + signature_v<Args>) + (")" + signature_v<R>);
 };
 
 } // namespace scapix::jni

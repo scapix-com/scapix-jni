@@ -42,7 +42,7 @@ struct ref_identity_hash
 	template <object_convertible_to<T> Y, scope S>
 	std::size_t operator()(const ref<Y, S>& r) const
 	{
-		return object<"java/lang/System">::call_static_method<"identityHashCode", jint(ref<>)>(r);
+		return object<"java/lang/System">::call_static_method<"identityHashCode", jint(object<>)>(r);
 	}
 };
 
@@ -58,7 +58,7 @@ struct ref_value_equal
 	template <object_convertible_to<T> Y1, scope S1, object_convertible_to<T> Y2, scope S2>
 	bool operator()(const ref<Y1, S1>& r1, const ref<Y2, S2>& r2) const
 	{
-		return object<"java/util/Objects">::call_static_method<"equals", jboolean(ref<>, ref<>)>(r1, r2);
+		return object<"java/util/Objects">::call_static_method<"equals", jboolean(object<>, object<>)>(r1, r2);
 	}
 };
 
@@ -74,7 +74,7 @@ struct ref_value_hash
 	template <object_convertible_to<T> Y, scope S>
 	std::size_t operator()(const ref<Y, S>& r) const
 	{
-		//return object<"java/util/Objects">::call_static_method<"hashCode", jint(ref<>)>(r);
+		//return object<"java/util/Objects">::call_static_method<"hashCode", jint(object<>)>(r);
 
 		if (!r)
 			return 0;
@@ -102,7 +102,7 @@ struct ref_less
 		if (!r1)
 			return true;
 
-		return ref<object<"java/lang/Comparable">>(r1)->call_method<"compareTo", jint(ref<>)>(r2) < 0;
+		return ref<object<"java/lang/Comparable">>(r1)->call_method<"compareTo", jint(object<>)>(r2) < 0;
 	}
 };
 

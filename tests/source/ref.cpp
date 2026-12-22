@@ -28,7 +28,7 @@ jobjectRefType ref_type(jobject obj)
 
 bool holds_lock(jni::ref<> obj)
 {
-	return jni::object<"java/lang/Thread">::call_static_method<"holdsLock", jboolean(jni::ref<>)>(obj);
+	return jni::object<"java/lang/Thread">::call_static_method<"holdsLock", jboolean(jni::object<>)>(obj);
 }
 
 } // namespace
@@ -240,7 +240,7 @@ TEST_CASE("native thread attached by us is detached on exit", "[thread]")
 
 	std::thread([&]
 	{
-		java_thread = java_lang_thread::call_static_method<"currentThread", jni::ref<java_lang_thread>()>();
+		java_thread = java_lang_thread::call_static_method<"currentThread", java_lang_thread()>();
 		owned = jni::detail::attached;
 	}).join();
 
@@ -345,7 +345,7 @@ TEST_CASE("native thread attached by us stays attached and is detached on exit i
 		if (jni::attach_current_thread() != JNI_OK)
 			return;
 
-		java_thread = java_lang_thread::call_static_method<"currentThread", jni::ref<java_lang_thread>()>();
+		java_thread = java_lang_thread::call_static_method<"currentThread", java_lang_thread()>();
 		detach_result = detach_test::call_static_method<"callDetach", jint()>();
 		owned = jni::detail::attached;
 	}).join();

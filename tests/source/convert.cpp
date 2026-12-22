@@ -6,19 +6,21 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 #include <scapix/jni/convert.h>
+#include "test_class.h"
 
 namespace jni = scapix::jni;
 
 template <typename J, typename Cpp>
 Cpp round_trip(const Cpp& value)
 {
-	return jni::convert_cpp<Cpp>(jni::convert_jni<jni::ref<J>>(value));
+	return jni::convert_cpp<Cpp>(jni::convert_jni<J>(value));
 }
 
 // Cpp and ref<J> convert to each other.
@@ -90,8 +92,8 @@ TEST_CASE("convert_jni returns requested type", "[convert]")
 {
 	using map = jni::parameterized<jni::java_util_map, jni::string, jni::string>;
 
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::ref<map>>(std::map<std::string, std::string>())), jni::ref<map>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<const jni::ref<jni::string>&>(std::string())), jni::ref<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<map>(std::map<std::string, std::string>())), jni::ref<map>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::string>(std::string())), jni::ref<jni::string>>);
 	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jint>(1)), jint>);
 }
 
@@ -103,9 +105,48 @@ TEST_CASE("convert ref to ref: same reference, not converted", "[convert]")
 	CHECK(jni::convert_cpp<jni::ref<>>(s) == s);
 	CHECK(jni::convert_cpp<jni::local_ref<jni::string>>(s) == s);
 
-	CHECK(jni::convert_jni<jni::ref<jni::string>>(s) == s);
-	CHECK(jni::convert_jni<jni::ref<>>(s) == s);
-	CHECK(jni::convert_jni<jni::ref<jni::string>>(jni::global_ref<jni::string>(s)) == s);
+	CHECK(jni::convert_jni<jni::string>(s) == s);
+	CHECK(jni::convert_jni<jni::object<>>(s) == s);
+	CHECK(jni::convert_jni<jni::string>(jni::global_ref<jni::string>(s)) == s);
+	CHECK(jni::convert_jni<jni::erased<jni::string>>(s) == s);
+}
+
+TEST_CASE("convert_cpp accepts ref of any scope", "[convert]")
+{
+	const jni::local_ref<jni::string> l = jni::string::new_string_utf("text");
+	const jni::global_ref<jni::string> g = l;
+
+	CHECK(jni::convert_cpp<std::string>(l) == "text");
+	CHECK(jni::convert_cpp<std::string>(g) == "text");
+	CHECK(jni::convert_cpp<std::string>(jni::local_ref<jni::string>(l)) == "text");
+	CHECK(jni::convert_cpp<std::string>(jni::local_ref<jni::string>()).empty());
+	CHECK(jni::convert_cpp<int>(jni::local_ref<jni::object<"java/lang/Integer">>(jni::convert_jni<jni::object<"java/lang/Integer">>(5))) == 5);
+}
+
+// Struct fields are declared with Java types.
+
+struct test_struct
+{
+	int i;
+	std::string s;
+};
+
+template <>
+struct scapix::jni::struct_<test_struct>
+{
+	static constexpr fixed_string class_name = "com/scapix/test/TestClass";
+	using fields = std::tuple<field<jint, "intField", &test_struct::i>, field<string, "stringField", &test_struct::s>>;
+};
+
+TEST_CASE("convert struct", "[convert]")
+{
+	auto j = jni::convert_jni<test::test_class>(test_struct{ 7, "seven" });
+	CHECK(j->get_field<"intField", jint>() == 7);
+	CHECK(std::string(j->get_field<"stringField", jni::string>()) == "seven");
+
+	auto c = jni::convert_cpp<test_struct>(j);
+	CHECK(c.i == 7);
+	CHECK(c.s == "seven");
 }
 
 TEST_CASE("convert std::shared_ptr", "[convert]")
@@ -114,7 +155,7 @@ TEST_CASE("convert std::shared_ptr", "[convert]")
 	REQUIRE(p);
 	CHECK(*p == "shared");
 
-	CHECK_FALSE(jni::convert_jni<jni::ref<jni::string>>(std::shared_ptr<std::string>()));
+	CHECK_FALSE(jni::convert_jni<jni::string>(std::shared_ptr<std::string>()));
 }
 
 TEST_CASE("convert std::map", "[convert]")
@@ -124,7 +165,7 @@ TEST_CASE("convert std::map", "[convert]")
 	SECTION("java.util.TreeMap")
 	{
 		using map = jni::parameterized<jni::java_util_treemap, jni::string, jni::object<"java/lang/Integer">>;
-		auto j = jni::convert_jni<jni::ref<map>>(m);
+		auto j = jni::convert_jni<map>(m);
 		CHECK(j->call_method<"size", jint()>() == 3);
 		CHECK((jni::convert_cpp<std::map<std::string, int>>(j) == m));
 	}
@@ -132,7 +173,7 @@ TEST_CASE("convert std::map", "[convert]")
 	SECTION("java.util.Map")
 	{
 		using map = jni::parameterized<jni::java_util_map, jni::string, jni::object<"java/lang/Integer">>;
-		auto j = jni::convert_jni<jni::ref<map>>(m);
+		auto j = jni::convert_jni<map>(m);
 		CHECK((jni::convert_cpp<std::map<std::string, int>>(j) == m));
 	}
 }
@@ -141,7 +182,7 @@ TEST_CASE("convert std::set", "[convert]")
 {
 	using set = jni::parameterized<jni::java_util_treeset, jni::string>;
 	const std::set<std::string> s{ "b", "a", "c" };
-	auto j = jni::convert_jni<jni::ref<set>>(s);
+	auto j = jni::convert_jni<set>(s);
 	CHECK(j->call_method<"size", jint()>() == 3);
 	CHECK(jni::convert_cpp<std::set<std::string>>(j) == s);
 }
@@ -150,7 +191,7 @@ TEST_CASE("convert std::unordered_map", "[convert]")
 {
 	using map = jni::parameterized<jni::java_util_hashmap, jni::string, jni::string>;
 	const std::unordered_map<std::string, std::string> m{ { "k1", "v1" }, { "k2", "v2" } };
-	auto j = jni::convert_jni<jni::ref<map>>(m);
+	auto j = jni::convert_jni<map>(m);
 	CHECK((jni::convert_cpp<std::unordered_map<std::string, std::string>>(j) == m));
 }
 
@@ -158,7 +199,7 @@ TEST_CASE("convert std::unordered_set", "[convert]")
 {
 	using set = jni::parameterized<jni::java_util_hashset, jni::object<"java/lang/Integer">>;
 	const std::unordered_set<int> s{ 1, 2, 3 };
-	auto j = jni::convert_jni<jni::ref<set>>(s);
+	auto j = jni::convert_jni<set>(s);
 	CHECK(jni::convert_cpp<std::unordered_set<int>>(j) == s);
 }
 
@@ -269,7 +310,7 @@ TEST_CASE("convert collections: empty, null and many elements", "[convert]")
 	SECTION("null value converts to default value")
 	{
 		jni::ref<map> m = std::unordered_map<int, std::string>();
-		jni::ref<jni::java_util_map>(m)->call_method<"put", jni::ref<>(jni::ref<>, jni::ref<>)>(jni::ref<integer>(1), nullptr);
+		jni::ref<jni::java_util_map>(m)->call_method<"put", jni::object<>(jni::object<>, jni::object<>)>(jni::ref<integer>(1), nullptr);
 		CHECK((std::unordered_map<int, std::string>(m) == std::unordered_map<int, std::string>{ { 1, "" } }));
 	}
 

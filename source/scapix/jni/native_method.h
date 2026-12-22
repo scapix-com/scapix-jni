@@ -48,18 +48,18 @@ namespace detail {
 
 /*
 
-JNI value types (ref<T>, primitives) in signatures of native functions called by the JVM.
-ref<T> itself can't be used there: it also holds its scope, so it is not layout compatible with jobject.
+Java types J (T, primitives) in signatures of native functions called by the JVM, passed as native_t<J>.
+JNI value type ref<T> can't be used there: it also holds its scope, so it is not layout compatible with jobject.
 
 Arguments are borrowed, results are owned (as local references), in both directions:
 
                argument                        result
 C++ -> Java    api::call_arg(j)                native_result(std::move(j))
-Java -> C++    native_arg<J>(a)                local_ref<T>(h), in api::type<ref<T>>
+Java -> C++    native_arg<J>(a)                local_ref<T>(h), in api::type<T>
 
 */
 
-// native_t: ref<T> -> jobject, primitive -> itself, void -> void.
+// native_t: object type -> jobject, primitive -> itself, void -> void.
 
 template <typename J>
 struct native_type;
@@ -70,8 +70,8 @@ struct native_type<J>
 	using type = J;
 };
 
-template <typename T>
-struct native_type<ref<T>>
+template <object_type J>
+struct native_type<J>
 {
 	using type = jobject;
 };
@@ -82,9 +82,9 @@ using native_t = typename native_type<J>::type;
 // Argument of native function: borrowed, JVM keeps ownership.
 
 template <typename J>
-J native_arg(native_t<J> a) noexcept
+value_t<J> native_arg(native_t<J> a) noexcept
 {
-	return J(a);
+	return value_t<J>(a);
 }
 
 // Result of native function: ownership passes to JVM, as local reference.
@@ -111,98 +111,98 @@ jobject native_result(ref<T, Scope>&& r) noexcept
 // Arguments: native type -> JNI value type (native_arg) -> C++ type (convert_cpp), in f.
 // Result: C++ type -> JNI value type (convert_jni) -> native type (native_result).
 
-template <typename JniR, typename F>
-native_t<JniR> invoke_native(JNIEnv* env, F&& f)
+template <typename JavaR, typename F>
+native_t<JavaR> invoke_native(JNIEnv* env, F&& f)
 {
 	env_ptr = env;
 
 	try
 	{
-		if constexpr (std::is_void_v<JniR>)
+		if constexpr (std::is_void_v<JavaR>)
 			std::forward<F>(f)();
 		else
-			return detail::native_result(convert_jni<JniR>(std::forward<F>(f)()));
+			return detail::native_result(convert_jni<JavaR>(std::forward<F>(f)()));
 	}
 	catch (...)
 	{
 		set_pending_exception(std::current_exception());
 	}
 
-	if constexpr (!std::is_void_v<JniR>)
+	if constexpr (!std::is_void_v<JavaR>)
 		return {};
 }
 
 template <fixed_string ClassName, native_method_info Info>
 struct native_method_impl
 {
-	template <typename JniType, typename CppType, bool AndroidCriticalNative = false>
+	template <typename JavaType, typename CppType, bool AndroidCriticalNative = false>
 	struct impl;
 
-	template <typename JniR, typename ...JniArgs, typename R, typename ...Args, typename Class>
-	struct impl<JniR(JniArgs...), R(Class::*)(Args...)>
+	template <typename JavaR, typename ...JavaArgs, typename R, typename ...Args, typename Class>
+	struct impl<JavaR(JavaArgs...), R(Class::*)(Args...)>
 	{
-		static native_t<JniR> func(JNIEnv* env, jobject thiz, native_t<JniArgs>... args)
+		static native_t<JavaR> func(JNIEnv* env, jobject thiz, native_t<JavaArgs>... args)
 		{
-			return invoke_native<JniR>(env, [&]
+			return invoke_native<JavaR>(env, [&]
 			{
 				decltype(auto) obj = convert_this<Class>(ref<object<ClassName>>(thiz));
-				return (obj.*Info.method)(convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
+				return (obj.*Info.method)(convert_cpp<Args>(detail::native_arg<JavaArgs>(args))...);
 			});
 		}
 	};
 
-	template <typename JniR, typename ...JniArgs, typename R, typename ...Args>
-	struct impl<JniR(JniArgs...), R(Args...)>
+	template <typename JavaR, typename ...JavaArgs, typename R, typename ...Args>
+	struct impl<JavaR(JavaArgs...), R(Args...)>
 	{
-		static native_t<JniR> func(JNIEnv* env, jclass clazz, native_t<JniArgs>... args)
+		static native_t<JavaR> func(JNIEnv* env, jclass clazz, native_t<JavaArgs>... args)
 		{
-			return invoke_native<JniR>(env, [&]
+			return invoke_native<JavaR>(env, [&]
 			{
-				return Info.method(convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
+				return Info.method(convert_cpp<Args>(detail::native_arg<JavaArgs>(args))...);
 			});
 		}
 	};
 
-	template <typename JniR, typename ...JniArgs, typename R, same_class_as<object<ClassName>> This, typename ...Args>
-	struct impl<JniR(JniArgs...), R(ref<This>, Args...)>
+	template <typename JavaR, typename ...JavaArgs, typename R, same_class_as<object<ClassName>> This, typename ...Args>
+	struct impl<JavaR(JavaArgs...), R(ref<This>, Args...)>
 	{
-		static native_t<JniR> func(JNIEnv* env, jobject thiz, native_t<JniArgs>... args)
+		static native_t<JavaR> func(JNIEnv* env, jobject thiz, native_t<JavaArgs>... args)
 		{
-			return invoke_native<JniR>(env, [&]
+			return invoke_native<JavaR>(env, [&]
 			{
-				return Info.method(ref<This>(thiz), convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
+				return Info.method(ref<This>(thiz), convert_cpp<Args>(detail::native_arg<JavaArgs>(args))...);
 			});
 		}
 	};
 
-	template <typename JniR, typename ...JniArgs, typename R, same_class_as<class_> Class, typename ...Args>
-	struct impl<JniR(JniArgs...), R(ref<Class>, Args...)>
+	template <typename JavaR, typename ...JavaArgs, typename R, same_class_as<class_> Class, typename ...Args>
+	struct impl<JavaR(JavaArgs...), R(ref<Class>, Args...)>
 	{
-		static native_t<JniR> func(JNIEnv* env, jclass clazz, native_t<JniArgs>... args)
+		static native_t<JavaR> func(JNIEnv* env, jclass clazz, native_t<JavaArgs>... args)
 		{
-			return invoke_native<JniR>(env, [&]
+			return invoke_native<JavaR>(env, [&]
 			{
-				return Info.method(ref<class_>(clazz), convert_cpp<Args>(detail::native_arg<JniArgs>(args))...);
+				return Info.method(ref<class_>(clazz), convert_cpp<Args>(detail::native_arg<JavaArgs>(args))...);
 			});
 		}
 	};
 
-	template <typename JniType, typename CppType>
-	struct impl<JniType, CppType, true>
+	template <typename JavaType, typename CppType>
+	struct impl<JavaType, CppType, true>
 	{
 		constexpr static auto func = Info.method;
 	};
 
 	static constexpr auto get()
 	{
-		using jni_type = typename decltype(Info)::jni_type;
+		using java_type = typename decltype(Info)::java_type;
 		using cpp_type = typename decltype(Info)::cpp_type;
 
 		return jni_native_method
 		{
 			Info.name,
-			signature_v<jni_type>,
-			impl<jni_type, remove_function_qualifiers_t<std::remove_pointer_t<cpp_type>>, Info.android_critical_native>::func
+			signature_v<java_type>,
+			impl<java_type, remove_function_qualifiers_t<std::remove_pointer_t<cpp_type>>, Info.android_critical_native>::func
 		};
 	}
 };

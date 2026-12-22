@@ -35,8 +35,8 @@
 
 namespace scapix::jni {
 
-template <typename J, typename T>
-struct convert<ref<J>, std::shared_ptr<T>>
+template <object_type J, typename T>
+struct convert<J, std::shared_ptr<T>>
 {
 	static std::shared_ptr<T> cpp(ref<J> value)
 	{
@@ -48,7 +48,7 @@ struct convert<ref<J>, std::shared_ptr<T>>
 		if (!value)
 			return nullptr;
 
-		return convert_jni<ref<J>>(*value);
+		return convert_jni<J>(*value);
 	}
 };
 
@@ -187,14 +187,14 @@ struct convert_string_like
 	}
 };
 
-template <string_like<char> Cpp, object_convertible_to<string> J>
-struct convert<ref<J>, Cpp> : convert_string_like<convert_string, char, Cpp> {};
+template <object_convertible_to<string> J, string_like<char> Cpp>
+struct convert<J, Cpp> : convert_string_like<convert_string, char, Cpp> {};
 
 // Types convertible to both UTF-8 and UTF-16 strings are converted as UTF-8.
 
-template <string_like<char16_t> Cpp, object_convertible_to<string> J>
+template <object_convertible_to<string> J, string_like<char16_t> Cpp>
 	requires (!string_like<Cpp, char>)
-struct convert<ref<J>, Cpp> : convert_string_like<convert_u16string, char16_t, Cpp> {};
+struct convert<J, Cpp> : convert_string_like<convert_u16string, char16_t, Cpp> {};
 
 // Boxed primitives: Java class -> primitive type, and method returning it.
 
@@ -226,7 +226,7 @@ concept boxed_representation = same_representation<Cpp, Jni> &&
 	std::same_as<detail::representation_t<Cpp>, bool> == std::same_as<Jni, jboolean>;
 
 template <object_type J, boxed_representation<typename detail::boxed<class_name_v<J>>::type> Cpp>
-struct convert<ref<J>, Cpp>
+struct convert<J, Cpp>
 {
 	using boxed_object = object<class_name_v<J>>;
 	using boxed_traits = detail::boxed<class_name_v<J>>;
@@ -239,13 +239,13 @@ struct convert<ref<J>, Cpp>
 
 	static ref<boxed_object> jni(Cpp value)
 	{
-		return boxed_object::template call_static_method<"valueOf", ref<boxed_object>(primitive_type)>(convert_jni<primitive_type>(value));
+		return boxed_object::template call_static_method<"valueOf", boxed_object(primitive_type)>(convert_jni<primitive_type>(value));
 	}
 };
 
 template <primitive J, same_representation<J> T, typename A>
 	requires (!std::same_as<T, bool>)
-struct convert<ref<array<J>>, std::vector<T, A>>
+struct convert<array<J>, std::vector<T, A>>
 {
 	static std::vector<T, A> cpp(ref<array<J>> a)
 	{
@@ -264,7 +264,7 @@ struct convert<ref<array<J>>, std::vector<T, A>>
 };
 
 template <typename A>
-struct convert<ref<array<jboolean>>, std::vector<bool, A>>
+struct convert<array<jboolean>, std::vector<bool, A>>
 {
 	static std::vector<bool, A> cpp(ref<array<jboolean>> a)
 	{
@@ -283,7 +283,7 @@ struct convert<ref<array<jboolean>>, std::vector<bool, A>>
 };
 
 template <object_type J, typename T, typename A>
-struct convert<ref<array<J>>, std::vector<T, A>>
+struct convert<array<J>, std::vector<T, A>>
 {
 	static std::vector<T, A> cpp(ref<array<J>> a)
 	{
@@ -303,7 +303,7 @@ struct convert<ref<array<J>>, std::vector<T, A>>
 		auto a = array<J>::new_array(size);
 
 		for (jsize i = 0; i < size; ++i)
-			a[i] = convert_jni<ref<J>>(v[i]);
+			a[i] = convert_jni<J>(v[i]);
 
 		return a;
 	}
@@ -346,7 +346,7 @@ ref<JavaClass> new_container(std::size_t size)
 template <typename E, typename Container, typename F>
 void for_each_element(ref<java_util_collection> collection, Container& container, F f)
 {
-	auto elements = collection->call_method<"toArray", ref<array<object<>>>()>();
+	auto elements = collection->call_method<"toArray", array<object<>>()>();
 	const jsize size = elements->size();
 
 	if constexpr (requires { container.reserve(std::size_t()); })
@@ -381,7 +381,7 @@ struct convert_set
 		ref<java_util_collection> collection = obj;
 
 		for (auto& e : s)
-			collection->call_method<"add", jboolean(ref<>)>(convert_jni<ref<JE>>(e));
+			collection->call_method<"add", jboolean(object<>)>(convert_jni<JE>(e));
 
 		return obj;
 	}
@@ -393,15 +393,15 @@ struct convert_map
 	static Map cpp(ref<> obj)
 	{
 		Map m;
-		auto entries = static_pointer_cast<java_util_map>(obj)->call_method<"entrySet", ref<java_util_set>()>();
+		auto entries = static_pointer_cast<java_util_map>(obj)->call_method<"entrySet", java_util_set()>();
 
 		detail::for_each_element<java_util_map_entry>(entries, m, [&](ref<java_util_map_entry> e)
 		{
 			m.emplace_hint
 			(
 				m.end(),
-				convert_cpp<typename Map::key_type>(e->call_method<"getKey", ref<erased<JK>>()>()),
-				convert_cpp<typename Map::mapped_type>(e->call_method<"getValue", ref<erased<JV>>()>())
+				convert_cpp<typename Map::key_type>(e->call_method<"getKey", erased<JK>()>()),
+				convert_cpp<typename Map::mapped_type>(e->call_method<"getValue", erased<JV>()>())
 			);
 		});
 
@@ -414,7 +414,7 @@ struct convert_map
 		ref<java_util_map> map = obj;
 
 		for (auto& [k, v] : m)
-			map->call_method<"put", ref<>(ref<>, ref<>)>(convert_jni<ref<JK>>(k), convert_jni<ref<JV>>(v));
+			map->call_method<"put", object<>(object<>, object<>)>(convert_jni<JK>(k), convert_jni<JV>(v));
 
 		return obj;
 	}
@@ -427,19 +427,19 @@ template <typename J, typename JavaClass, typename Interface>
 concept class_or_interface = same_class_as<J, JavaClass> || same_class_as<J, Interface>;
 
 template <class_or_interface<java_util_treemap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename C, typename A>
-struct convert<ref<parameterized<J, JK, JV>>, std::map<K, V, C, A>>
+struct convert<parameterized<J, JK, JV>, std::map<K, V, C, A>>
 	: convert_map<java_util_treemap, JK, JV, std::map<K, V, C, A>> {};
 
 template <class_or_interface<java_util_hashmap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename H, typename KE, typename A>
-struct convert<ref<parameterized<J, JK, JV>>, std::unordered_map<K, V, H, KE, A>>
+struct convert<parameterized<J, JK, JV>, std::unordered_map<K, V, H, KE, A>>
 	: convert_map<java_util_hashmap, JK, JV, std::unordered_map<K, V, H, KE, A>> {};
 
 template <class_or_interface<java_util_treeset, java_util_set> J, typename JE, typename K, typename C, typename A>
-struct convert<ref<parameterized<J, JE>>, std::set<K, C, A>>
+struct convert<parameterized<J, JE>, std::set<K, C, A>>
 	: convert_set<java_util_treeset, JE, std::set<K, C, A>> {};
 
 template <class_or_interface<java_util_hashset, java_util_set> J, typename JE, typename K, typename H, typename KE, typename A>
-struct convert<ref<parameterized<J, JE>>, std::unordered_set<K, H, KE, A>>
+struct convert<parameterized<J, JE>, std::unordered_set<K, H, KE, A>>
 	: convert_set<java_util_hashset, JE, std::unordered_set<K, H, KE, A>> {};
 
 template <typename Jni, typename Struct>

@@ -20,19 +20,22 @@ namespace scapix::jni {
 
 namespace detail {
 
+// Java signature of C++ function with JNI value types: ref<T> -> T.
+// Erasure can't be deduced (ref<T> is a value of both T and erased<T>): signature using erased<T> must be specified.
+
 template <typename T>
 struct deduce_signature;
 
 template <class_type Class, return_type R, param_type... Args>
 struct deduce_signature<R(Class::*)(Args...)>
 {
-	using type = R(Args...);
+	using type = java_t<R(Args...)>;
 };
 
 template <return_type R, object_type T, param_type... Args>
 struct deduce_signature<R(ref<T>, Args...)>
 {
-	using type = R(Args...);
+	using type = java_t<R(Args...)>;
 };
 
 template <typename Signature>
@@ -63,8 +66,8 @@ using function_result_t = typename function_traits<remove_function_qualifiers_t<
 // Java method returns void if and only if C++ function does:
 // native method can't make up a result for Java, or silently discard C++ result.
 
-template <typename JniType, typename CppType>
-concept same_void_result = std::is_void_v<function_result_t<JniType>> == std::is_void_v<function_result_t<CppType>>;
+template <typename JavaType, typename CppType>
+concept same_void_result = std::is_void_v<function_result_t<JavaType>> == std::is_void_v<function_result_t<CppType>>;
 
 } // namespace detail
 
@@ -73,11 +76,11 @@ using deduce_signature = typename detail::deduce_signature<remove_function_quali
 
 // native_method_info
 
-template <method_type JniType, typename CppType, std::size_t N, bool AndroidCriticalNative = false>
-	requires detail::same_void_result<JniType, CppType>
+template <method_type JavaType, typename CppType, std::size_t N, bool AndroidCriticalNative = false>
+	requires detail::same_void_result<JavaType, CppType>
 struct native_method_info
 {
-	using jni_type = JniType;
+	using java_type = JavaType;
 	using cpp_type = CppType;
 	constexpr static bool android_critical_native = AndroidCriticalNative;
 
@@ -90,10 +93,10 @@ class native_methods;
 
 namespace detail {
 
-template <method_type JniType, bool AndroidCriticalNative = false>
+template <method_type JavaType, bool AndroidCriticalNative = false>
 constexpr auto native_method(compile_time_string auto&& name, auto ptr)
 {
-	return native_method_info<JniType, decltype(ptr), string_size<decltype(name)>(), AndroidCriticalNative>{name, ptr};
+	return native_method_info<JavaType, decltype(ptr), string_size<decltype(name)>(), AndroidCriticalNative>{name, ptr};
 }
 
 } // namespace detail
@@ -102,45 +105,49 @@ constexpr auto native_method(compile_time_string auto&& name, auto ptr)
 
 // For an instance method, the first parameter must be ref<object<"com/example/MyClass">> (or compatible).
 // For a static method, the first parameter must be ref<class_> (or compatible).
-// If all parameters are JNI types, JNI signature can be deduced.
-// If you omit ref<class_> first parameter for a static method or use any C++ type parameters, you must specify JNI signature.
+//
+// JavaType is Java signature, spelled with Java types: string(jint, throwable).
+// CppType is C++ signature, without the first parameter described above: std::string(int, ref<throwable>).
+//
+// If all C++ parameters and result are JNI value types (ref<T>, primitives), Java signature can be deduced.
+// If you omit ref<class_> first parameter for a static method or use any C++ type parameters, you must specify Java signature.
 // Additionally, you can specify C++ signature to select overload.
 
 // Both types specified - use CppType to select overload.
 
-template <method_type JniType, function_type CppType, object_type T>
+template <method_type JavaType, function_type CppType, object_type T>
 constexpr auto native_method(compile_time_string auto&& name, detail::prepend_ref<CppType, T>* ptr)
 {
-	return detail::native_method<JniType>(name, ptr);
+	return detail::native_method<JavaType>(name, ptr);
 }
 
-template <method_type JniType, function_type CppType, class_type Class>
+template <method_type JavaType, function_type CppType, class_type Class>
 constexpr auto native_method(compile_time_string auto&& name, std::type_identity_t<CppType> Class::* ptr)
 {
-	return detail::native_method<JniType>(name, ptr);
+	return detail::native_method<JavaType>(name, ptr);
 }
 
-// Only JniType specified - use JniType to select overload.
+// Only JavaType specified - use JavaType to select overload (with parameters and result of its JNI value types).
 
-template <method_type JniType, object_type T>
-constexpr auto native_method(compile_time_string auto&& name, detail::prepend_ref<JniType, T>* ptr)
+template <method_type JavaType, object_type T>
+constexpr auto native_method(compile_time_string auto&& name, detail::prepend_ref<value_t<JavaType>, T>* ptr)
 {
-	return detail::native_method<JniType>(name, ptr);
+	return detail::native_method<JavaType>(name, ptr);
 }
 
-template <method_type JniType, class_type Class>
-constexpr auto native_method(compile_time_string auto&& name, std::type_identity_t<JniType> Class::* ptr)
+template <method_type JavaType, class_type Class>
+constexpr auto native_method(compile_time_string auto&& name, std::type_identity_t<value_t<JavaType>> Class::* ptr)
 {
-	return detail::native_method<JniType>(name, ptr);
+	return detail::native_method<JavaType>(name, ptr);
 }
 
 // static without ref<class_> parameter
-// Accepts any single function or selects overload based on CppType (which defaults to JniType).
+// Accepts any single function or selects overload based on CppType (which defaults to JNI value types of JavaType).
 
-template <method_type JniType, function_type CppType = JniType, typename Ptr = std::add_pointer_t<CppType>>
+template <method_type JavaType, function_type CppType = value_t<JavaType>, typename Ptr = std::add_pointer_t<CppType>>
 constexpr auto native_method(compile_time_string auto&& name, Ptr ptr)
 {
-	return detail::native_method<JniType>(name, ptr);
+	return detail::native_method<JavaType>(name, ptr);
 }
 
 // No types specified - only works if signature can be deduced and only for single overload.

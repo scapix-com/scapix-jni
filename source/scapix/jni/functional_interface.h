@@ -8,10 +8,12 @@
 #define SCAPIX_JNI_FUNCTIONAL_INTERFACE_H
 
 #include <scapix/jni/object.h>
+#include <scapix/jni/type_traits.h>
 
 namespace scapix::jni {
 
 // represents java @FunctionalInterface
+// Type: signature of its method, spelled with Java types (see signature.h).
 
 template <fixed_string ClassName, typename Type, fixed_string Name = "call">
 class functional_interface;
@@ -21,7 +23,7 @@ class functional_interface<ClassName, R(Args...), Name> : public object<ClassNam
 {
 public:
 
-	R call(Args... args) const
+	value_t<R> call(value_t<Args>... args) const
 	{
 		return this->template call_method<Name, R(Args...)>(args...);
 	}

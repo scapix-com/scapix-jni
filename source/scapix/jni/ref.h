@@ -37,17 +37,17 @@ struct arrow_proxy
 
 // Cpp is not something other ref constructors accept (ref, jobject, nullptr_t, etc.): avoids recursive constraint satisfaction.
 
-template <typename Jni, typename Cpp>
+template <typename J, typename Cpp>
 concept has_convert_jni = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject> && requires (Cpp&& cpp)
 {
-	{ convert_t<Jni, Cpp>::jni(std::forward<Cpp>(cpp)) };
-	requires std::constructible_from<Jni, decltype(convert_t<Jni, Cpp>::jni(std::forward<Cpp>(cpp)))>;
+	{ convert_t<J, Cpp>::jni(std::forward<Cpp>(cpp)) };
+	requires std::constructible_from<ref<J>, decltype(convert_t<J, Cpp>::jni(std::forward<Cpp>(cpp)))>;
 };
 
-template <typename Jni, typename Cpp>
-concept has_convert_cpp = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject> && requires (const Jni& jni)
+template <typename J, typename Cpp>
+concept has_convert_cpp = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject> && requires (const ref<J>& jni)
 {
-	{ convert_t<Jni, Cpp>::cpp(jni) } -> std::convertible_to<std::remove_cvref_t<Cpp>>;
+	{ convert_t<J, Cpp>::cpp(jni) } -> std::convertible_to<std::remove_cvref_t<Cpp>>;
 };
 
 /*
@@ -62,6 +62,7 @@ class SCAPIX_JNI_TRIVIAL_ABI ref
 public:
 
 	static_assert(!std::is_const_v<T>, "ref<const T>: Java objects have no const, use ref<T> (for read-only array elements, use elements())");
+	static_assert(std::is_same_v<T, remove_erased_t<T>>, "ref<erased<T>>: erased is used only in signatures, use ref<T>");
 
 	using element_type = element_type_t<T>;
 	using handle_type = handle_type_t<element_type>;
@@ -176,6 +177,7 @@ class SCAPIX_JNI_TRIVIAL_ABI ref<T, scope::generic>
 public:
 
 	static_assert(!std::is_const_v<T>, "ref<const T>: Java objects have no const, use ref<T> (for read-only array elements, use elements())");
+	static_assert(std::is_same_v<T, remove_erased_t<T>>, "ref<erased<T>>: erased is used only in signatures, use ref<T>");
 
 	using element_type = element_type_t<T>;
 	using handle_type = handle_type_t<element_type>;
@@ -197,14 +199,14 @@ public:
 	ref(ref<Y, S>&& r) noexcept : handle_(r.release()), scope_(r.get_scope()) {}
 
 	template <typename X>
-		requires has_convert_jni<ref, X>
+		requires has_convert_jni<T, X>
 	ref(X&& x)
-		: ref(convert_jni<ref>(std::forward<X>(x)))
+		: ref(convert_jni<T>(std::forward<X>(x)))
 	{
 	}
 
 	template <typename X>
-		requires has_convert_cpp<ref, X>
+		requires has_convert_cpp<T, X>
 	operator X() const
 	{
 		return convert_cpp<X>(*this);

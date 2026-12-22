@@ -18,6 +18,7 @@
 #include <scapix/jni/element.h>
 #include <scapix/jni/generics.h>
 #include <scapix/jni/fwd/ref.h>
+#include <scapix/jni/fwd/array.h>
 
 namespace scapix::jni {
 
@@ -46,6 +47,9 @@ using java_integral_type = std::tuple_element_t<std::bit_width(sizeof(T)) - 1, s
 
 template <typename T>
 concept java_type = object_type<T> || primitive<T>;
+
+template <typename T>
+concept java_return_type = java_type<T> || std::is_void_v<T>;
 
 // array_type
 
@@ -93,8 +97,8 @@ using handle_type_t = decltype(detail::handle_type<T>());
 
 // remove_erased
 //
-// erased<T, Erasure>               ->  T
-// ref<erased<T, Erasure>, Scope>   ->  ref<T, Scope>
+// erased<T, Erasure>          ->  T
+// array<erased<T, Erasure>>   ->  array<T>
 
 template <typename T>
 struct remove_erased
@@ -111,10 +115,10 @@ struct remove_erased<erased<T, Erasure>>
 	using type = T;
 };
 
-template <typename T, scope Scope>
-struct remove_erased<ref<T, Scope>>
+template <typename T>
+struct remove_erased<array<T>>
 {
-	using type = ref<remove_erased_t<T>, Scope>;
+	using type = array<remove_erased_t<T>>;
 };
 
 // object_convertible_to
@@ -151,6 +155,7 @@ template <typename T1, typename T2>
 concept same_class_as = object_type<T1> && object_type<T2> && class_name_v<T1> == class_name_v<T2>;
 
 // param_type
+// JNI value type (C++ type holding a value of Java type): ref<T>, primitive.
 
 template <typename T>
 concept param_type = ref_type<T> || primitive<T>;
@@ -160,27 +165,83 @@ concept param_type = ref_type<T> || primitive<T>;
 template <typename T>
 concept return_type = param_type<T> || std::is_void_v<T>;
 
-// to_java_type
+// java_t
 //
-// Java type of JNI value type (method parameter, return value or field):
-// ref<T> -> T, primitive -> itself.
+// JNI value type           ->  Java type
+//
+// ref<T, Scope>            ->  T
+// primitive, void          ->  itself
+// ref<T>(jint, ref<U>)     ->  T(jint, U)
+
+namespace detail {
 
 template <typename T>
-struct to_java_type
+struct to_java;
+
+template <primitive_return_type T>
+struct to_java<T>
 {
 	using type = T;
 };
 
 template <typename T, scope Scope>
-struct to_java_type<ref<T, Scope>>
+struct to_java<ref<T, Scope>>
 {
 	using type = T;
 };
 
+template <typename R, typename ...Args>
+struct to_java<R(Args...)>
+{
+	using type = typename to_java<R>::type(typename to_java<Args>::type...);
+};
+
+} // namespace detail
+
 template <typename T>
-using to_java_type_t = typename to_java_type<T>::type;
+using java_t = typename detail::to_java<T>::type;
+
+// value_t
+//
+// Java type                ->  JNI value type
+//
+// T                        ->  ref<T>
+// erased<T>                ->  ref<T> (erasure is only a part of signature)
+// primitive, void          ->  itself
+// T(jint, U)               ->  ref<T>(jint, ref<U>)
+
+namespace detail {
+
+template <typename T>
+struct to_value;
+
+template <primitive_return_type T>
+struct to_value<T>
+{
+	using type = T;
+};
+
+template <object_type T>
+struct to_value<T>
+{
+	using type = ref<remove_erased_t<T>>;
+};
+
+template <typename R, typename ...Args>
+struct to_value<R(Args...)>
+{
+	using type = typename to_value<R>::type(typename to_value<Args>::type...);
+};
+
+} // namespace detail
+
+template <typename T>
+using value_t = typename detail::to_value<T>::type;
 
 // method_type, init_method_type, android_critical_native_method_type
+//
+// Java method signature, spelled as C++ function type using Java types, not JNI value types:
+// string(jint, throwable), not ref<string>(jint, ref<throwable>).
 
 namespace detail {
 
@@ -188,7 +249,7 @@ template <typename F>
 constexpr bool is_method_type = false;
 
 template <typename R, typename ...Args>
-constexpr bool is_method_type<R(Args...)> = return_type<R> && (param_type<Args> && ...);
+constexpr bool is_method_type<R(Args...)> = java_return_type<R> && (java_type<Args> && ...);
 
 template <typename R, typename ...Args>
 constexpr bool is_method_type<R(Args...) noexcept> = is_method_type<R(Args...)>;
@@ -197,7 +258,7 @@ template <typename F>
 constexpr bool is_init_method_type = false;
 
 template <typename ...Args>
-constexpr bool is_init_method_type<void(Args...)> = (param_type<Args> && ...);
+constexpr bool is_init_method_type<void(Args...)> = (java_type<Args> && ...);
 
 template <typename ...Args>
 constexpr bool is_init_method_type<void(Args...) noexcept> = is_init_method_type<void(Args...)>;

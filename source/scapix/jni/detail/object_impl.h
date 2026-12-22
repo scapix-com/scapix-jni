@@ -54,6 +54,11 @@ inline T cached(std::atomic<T>& cache, Init init)
 	return value;
 }
 
+// Type: Java method signature or Java field type, spelled with Java types (see signature.h).
+// Arguments, results and field values are JNI value types: ref<T> for Java object type T.
+//
+// ref<string> s = obj->call_method<"name", string(jint, throwable)>(1, e);
+
 template <fixed_string ClassName>
 class object_impl
 {
@@ -124,56 +129,56 @@ public:
 
 	// get_field
 
-	template <fixed_string Name, typename Type>
-	Type get_field() const
+	template <fixed_string Name, java_type Type>
+	value_t<Type> get_field() const
 	{
 		return detail::api::type<Type>::get_field(handle(), field_id<Name, Type>());
 	}
 
-	template <typename Type>
-	Type get_field(jfieldID id) const
+	template <java_type Type>
+	value_t<Type> get_field(jfieldID id) const
 	{
 		return detail::api::type<Type>::get_field(handle(), id);
 	}
 
 	// set_field
 
-	template <fixed_string Name, typename Type>
-	void set_field(std::type_identity_t<Type> value) const
+	template <fixed_string Name, java_type Type>
+	void set_field(value_t<Type> value) const
 	{
 		detail::api::type<Type>::set_field(handle(), field_id<Name, Type>(), value);
 	}
 
-	template <typename Type>
-	void set_field(jfieldID id, std::type_identity_t<Type> value) const
+	template <java_type Type>
+	void set_field(jfieldID id, value_t<Type> value) const
 	{
 		detail::api::type<Type>::set_field(handle(), id, value);
 	}
 
 	// get_static_field
 
-	template <fixed_string Name, typename Type>
-	static Type get_static_field()
+	template <fixed_string Name, java_type Type>
+	static value_t<Type> get_static_field()
 	{
 		return detail::api::type<Type>::get_static_field(class_object().handle(), static_field_id<Name, Type>());
 	}
 
-	template <typename Type>
-	static Type get_static_field(jfieldID id)
+	template <java_type Type>
+	static value_t<Type> get_static_field(jfieldID id)
 	{
 		return detail::api::type<Type>::get_static_field(class_object().handle(), id);
 	}
 
 	// set_static_field
 
-	template <fixed_string Name, typename Type>
-	static void set_static_field(std::type_identity_t<Type> value)
+	template <fixed_string Name, java_type Type>
+	static void set_static_field(value_t<Type> value)
 	{
 		detail::api::type<Type>::set_static_field(class_object().handle(), static_field_id<Name, Type>(), value);
 	}
 
-	template <typename Type>
-	static void set_static_field(jfieldID id, std::type_identity_t<Type> value)
+	template <java_type Type>
+	static void set_static_field(jfieldID id, value_t<Type> value)
 	{
 		detail::api::type<Type>::set_static_field(class_object().handle(), id, value);
 	}
@@ -186,10 +191,10 @@ public:
 	template <fixed_string Name, method_type Type>
 	static ref<object<"java/lang/reflect/Executable">> to_reflected_static_method();
 
-	template <fixed_string Name, typename Type>
+	template <fixed_string Name, java_type Type>
 	static ref<object<"java/lang/reflect/Field">> to_reflected_field();
 
-	template <fixed_string Name, typename Type>
+	template <fixed_string Name, java_type Type>
 	static ref<object<"java/lang/reflect/Field">> to_reflected_static_field();
 
 	// class_object
@@ -208,7 +213,7 @@ private:
 	object_impl& operator = (const object_impl&) = delete;
 	object_impl& operator = (object_impl&&) = delete;
 
-	// IDs are cached per JNI signature (not per C++ type),
+	// IDs are cached per JNI signature string (not per C++ type),
 	// so e.g. all erased<T> variants of a method share one cache.
 
 	template <fixed_string Name, method_type Type>
@@ -217,11 +222,11 @@ private:
 	template <fixed_string Name, method_type Type>
 	static jmethodID static_method_id() { return static_method_id<Name, signature_v<Type>>(); }
 
-	template <fixed_string Name, typename Type>
-	static jfieldID field_id() { return field_id<Name, signature_v<to_java_type_t<Type>>>(); }
+	template <fixed_string Name, java_type Type>
+	static jfieldID field_id() { return field_id<Name, signature_v<Type>>(); }
 
-	template <fixed_string Name, typename Type>
-	static jfieldID static_field_id() { return static_field_id<Name, signature_v<to_java_type_t<Type>>>(); }
+	template <fixed_string Name, java_type Type>
+	static jfieldID static_field_id() { return static_field_id<Name, signature_v<Type>>(); }
 
 	template <fixed_string Name, fixed_string Signature>
 	static jmethodID method_id();
@@ -264,14 +269,14 @@ inline ref<object<"java/lang/reflect/Executable">> object_impl<ClassName>::to_re
 }
 
 template <fixed_string ClassName>
-template <fixed_string Name, typename Type>
+template <fixed_string Name, java_type Type>
 inline ref<object<"java/lang/reflect/Field">> object_impl<ClassName>::to_reflected_field()
 {
 	return class_object()->to_reflected_field(field_id<Name, Type>(), false);
 }
 
 template <fixed_string ClassName>
-template <fixed_string Name, typename Type>
+template <fixed_string Name, java_type Type>
 inline ref<object<"java/lang/reflect/Field">> object_impl<ClassName>::to_reflected_static_field()
 {
 	return class_object()->to_reflected_field(static_field_id<Name, Type>(), true);

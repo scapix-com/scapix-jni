@@ -131,7 +131,7 @@ std::string greet_cpp(jni::ref<native_test> self, const std::string& name) { ret
 // exceptions
 
 void throw_cpp(jni::ref<jni::class_>, std::string message) { throw std::runtime_error(message); }
-void throw_java(jni::ref<jni::class_>, jni::ref<jni::string> message) { native_test::call_static_method<"throwIllegalState", void(jni::ref<jni::string>)>(message); }
+void throw_java(jni::ref<jni::class_>, jni::ref<jni::string> message) { native_test::call_static_method<"throwIllegalState", void(jni::string)>(message); }
 
 // android @CriticalNative (not supported by desktop JVM, compile time checks only)
 
@@ -140,9 +140,9 @@ jint critical_neg(jint a) noexcept { return -a; }
 
 // native_method_info
 
-template <auto Info, typename JniType, typename CppType, bool AndroidCriticalNative = false>
+template <auto Info, typename JavaType, typename CppType, bool AndroidCriticalNative = false>
 constexpr bool check_info =
-	std::is_same_v<typename decltype(Info)::jni_type, JniType> &&
+	std::is_same_v<typename decltype(Info)::java_type, JavaType> &&
 	std::is_same_v<typename decltype(Info)::cpp_type, CppType> &&
 	Info.android_critical_native == AndroidCriticalNative;
 
@@ -176,70 +176,100 @@ constexpr auto m_throw_java = jni::native_method("throwJava", &throw_java);
 constexpr auto m_identity = jni::native_method("identity", &identity);
 
 static_assert(check_info<m_add, jint(jint, jint), jint(*)(class_, jint, jint)>);
-static_assert(check_info<m_null_string, jstring_(), jstring_(*)(class_)>);
+static_assert(check_info<m_null_string, jni::string(), jstring_(*)(class_)>);
 static_assert(check_info<m_sum_all, jdouble(jboolean, jbyte, jchar, jshort, jint, jlong, jfloat, jdouble), decltype(&sum_all)>);
 static_assert(check_info<m_set_static, void(jint), void(*)(class_, jint)>);
 static_assert(check_info<m_static_member, jint(jint), jint(*)(class_, jint)>);
 static_assert(check_info<m_plus_value, jint(jint), jint(*)(jni::ref<native_test>, jint)>);
-static_assert(check_info<m_greet, jstring_(jstring_), jstring_(*)(jni::ref<native_test>, jstring_)>);
-static_assert(check_info<m_identity, jstring_(jstring_), jstring_(*)(class_, jstring_)>);
+static_assert(check_info<m_greet, jni::string(jni::string), jstring_(*)(jni::ref<native_test>, jstring_)>);
+static_assert(check_info<m_identity, jni::string(jni::string), jstring_(*)(class_, jstring_)>);
 static_assert(check_info<m_counter_add, jint(jint), jint(counter::*)(jint)>);
 static_assert(check_info<m_counter_get, jint(), jint(counter::*)() const>);
 static_assert(check_info<m_counter_set, void(jint), void(counter::*)(jint) noexcept>);
 static_assert(check_info<m_counter_get_noexcept, jint(), jint(counter::*)() const noexcept>);
 static_assert(check_info<m_counter_throw, void(), void(counter::*)()>);
 
-// only JniType specified
+// only JavaType specified
 
 constexpr auto m_mul = jni::native_method<jint(jint, jint)>("mul", &mul);
-constexpr auto m_concat = jni::native_method<jstring_(jstring_, jstring_)>("concat", &concat);
-constexpr auto m_concat_ref = jni::native_method<jstring_(jstring_, jstring_)>("concatRef", &concat_ref);
-constexpr auto m_range = jni::native_method<jni::ref<jni::array<jint>>(jint)>("range", &range);
-constexpr auto m_sum = jni::native_method<jint(jni::ref<jni::array<jint>>)>("sum", &sum);
-constexpr auto m_repeat = jni::native_method<jni::ref<jni::array<jni::string>>(jstring_, jint)>("repeat", &repeat);
+constexpr auto m_concat = jni::native_method<jni::string(jni::string, jni::string)>("concat", &concat);
+constexpr auto m_concat_ref = jni::native_method<jni::string(jni::string, jni::string)>("concatRef", &concat_ref);
+constexpr auto m_range = jni::native_method<jni::array<jint>(jint)>("range", &range);
+constexpr auto m_sum = jni::native_method<jint(jni::array<jint>)>("sum", &sum);
+constexpr auto m_repeat = jni::native_method<jni::array<jni::string>(jni::string, jint)>("repeat", &repeat);
 constexpr auto m_is_even = jni::native_method<jboolean(jint)>("isEven", &is_even);
 constexpr auto m_next_color = jni::native_method<jint(jint)>("nextColor", &next_color);
 constexpr auto m_twice_int = jni::native_method<jint(jint)>("twiceInt", &twice);
 constexpr auto m_twice_long = jni::native_method<jlong(jlong)>("twiceLong", &twice);
 constexpr auto m_neg_int = jni::native_method<jint(jint)>("negInt", &neg);
 constexpr auto m_neg_long = jni::native_method<jlong(jlong)>("negLong", &neg);
-constexpr auto m_greet_cpp = jni::native_method<jstring_(jstring_)>("greetCpp", &greet_cpp);
-constexpr auto m_counter_name = jni::native_method<jstring_()>("counterName", &counter::name);
+constexpr auto m_greet_cpp = jni::native_method<jni::string(jni::string)>("greetCpp", &greet_cpp);
+constexpr auto m_counter_name = jni::native_method<jni::string()>("counterName", &counter::name);
 constexpr auto m_counter_mul_int = jni::native_method<jint(jint)>("counterMulInt", &counter::mul);
 constexpr auto m_counter_mul_long = jni::native_method<jlong(jlong)>("counterMulLong", &counter::mul);
-constexpr auto m_throw_cpp = jni::native_method<void(jstring_)>("throwCpp", &throw_cpp);
+constexpr auto m_throw_cpp = jni::native_method<void(jni::string)>("throwCpp", &throw_cpp);
 
 static_assert(check_info<m_mul, jint(jint, jint), jint(*)(jint, jint)>);
-static_assert(check_info<m_concat, jstring_(jstring_, jstring_), std::string(*)(class_, std::string, std::string)>);
-static_assert(check_info<m_concat_ref, jstring_(jstring_, jstring_), std::string(*)(const std::string&, const std::string&)>);
+static_assert(check_info<m_concat, jni::string(jni::string, jni::string), std::string(*)(class_, std::string, std::string)>);
+static_assert(check_info<m_concat_ref, jni::string(jni::string, jni::string), std::string(*)(const std::string&, const std::string&)>);
 static_assert(check_info<m_twice_int, jint(jint), jint(*)(jint)>);
 static_assert(check_info<m_twice_long, jlong(jlong), jlong(*)(jlong)>);
 static_assert(check_info<m_neg_int, jint(jint), jint(*)(class_, jint)>);
 static_assert(check_info<m_neg_long, jlong(jlong), jlong(*)(class_, jlong)>);
-static_assert(check_info<m_greet_cpp, jstring_(jstring_), std::string(*)(jni::ref<native_test>, const std::string&)>);
-static_assert(check_info<m_counter_name, jstring_(), std::string(counter::*)() const>);
+static_assert(check_info<m_greet_cpp, jni::string(jni::string), std::string(*)(jni::ref<native_test>, const std::string&)>);
+static_assert(check_info<m_counter_name, jni::string(), std::string(counter::*)() const>);
 static_assert(check_info<m_counter_mul_int, jint(jint), jint(counter::*)(jint)>);
 static_assert(check_info<m_counter_mul_long, jlong(jlong), jlong(counter::*)(jlong)>);
 
+// erasure is not deduced: Java signature specified
+
+constexpr auto m_erased = jni::native_method<jni::erased<jni::string>(jni::erased<jni::string>)>("erased", &identity);
+
+static_assert(check_info<m_erased, jni::erased<jni::string>(jni::erased<jni::string>), jstring_(*)(class_, jstring_)>);
+
+// Java signature uses the class being defined
+
+class node : public jni::object<"com/example/Node">
+{
+	static jni::ref<node> self(jni::ref<jni::class_>, jni::ref<node> n) { return n; }
+	static std::string label(jni::ref<node>) { return {}; }
+	static jni::ref<node> first(jni::ref<jni::array<node>> a) { return a[0]; }
+
+public:
+
+	using native_methods = jni::native_methods
+	<
+		class_name,
+		jni::native_method("self", self),
+		jni::native_method<jni::string()>("label", label),
+		jni::native_method<node(jni::array<node>)>("first", first)
+	>;
+
+	jni::ref<node> next() const { return call_method<"next", node()>(); }
+};
+
+[[maybe_unused]] constexpr auto register_node_natives = &node::native_methods::register_natives;
+[[maybe_unused]] constexpr auto node_next = &node::next;
+
 // both types specified - CppType selects overload
 
-constexpr auto m_label_int = jni::native_method<jstring_(jint), std::string(int)>("labelInt", &label);
-constexpr auto m_label_double = jni::native_method<jstring_(jdouble), std::string(double)>("labelDouble", &label);
-constexpr auto m_describe_int = jni::native_method<jstring_(jint), std::string(int)>("describeInt", &describe);
-constexpr auto m_describe_double = jni::native_method<jstring_(jdouble), std::string(double)>("describeDouble", &describe);
-constexpr auto m_counter_format_int = jni::native_method<jstring_(jint), std::string(int) const>("counterFormatInt", &counter::format);
-constexpr auto m_counter_format_double = jni::native_method<jstring_(jdouble), std::string(double) const>("counterFormatDouble", &counter::format);
-constexpr auto m_to_global = jni::native_method<jni::ref<>(jni::ref<>), jni::global_ref<>(jni::ref<>)>("toGlobal", &to_global);
-constexpr auto m_to_weak = jni::native_method<jni::ref<>(jni::ref<>), jni::weak_ref<>(jni::ref<>)>("toWeak", &to_weak);
+constexpr auto m_label_int = jni::native_method<jni::string(jint), std::string(int)>("labelInt", &label);
+constexpr auto m_label_double = jni::native_method<jni::string(jdouble), std::string(double)>("labelDouble", &label);
+constexpr auto m_describe_int = jni::native_method<jni::string(jint), std::string(int)>("describeInt", &describe);
+constexpr auto m_describe_double = jni::native_method<jni::string(jdouble), std::string(double)>("describeDouble", &describe);
+constexpr auto m_counter_format_int = jni::native_method<jni::string(jint), std::string(int) const>("counterFormatInt", &counter::format);
+constexpr auto m_counter_format_double = jni::native_method<jni::string(jdouble), std::string(double) const>("counterFormatDouble", &counter::format);
+constexpr auto m_to_global = jni::native_method<jni::object<>(jni::object<>), jni::global_ref<>(jni::ref<>)>("toGlobal", &to_global);
+constexpr auto m_to_weak = jni::native_method<jni::object<>(jni::object<>), jni::weak_ref<>(jni::ref<>)>("toWeak", &to_weak);
 
-static_assert(check_info<m_label_int, jstring_(jint), std::string(*)(int)>);
-static_assert(check_info<m_label_double, jstring_(jdouble), std::string(*)(double)>);
-static_assert(check_info<m_describe_int, jstring_(jint), std::string(*)(class_, int)>);
-static_assert(check_info<m_describe_double, jstring_(jdouble), std::string(*)(class_, double)>);
-static_assert(check_info<m_counter_format_int, jstring_(jint), std::string(counter::*)(int) const>);
-static_assert(check_info<m_counter_format_double, jstring_(jdouble), std::string(counter::*)(double) const>);
-static_assert(check_info<m_to_global, jni::ref<>(jni::ref<>), jni::global_ref<>(*)(class_, jni::ref<>)>);
-static_assert(check_info<m_to_weak, jni::ref<>(jni::ref<>), jni::weak_ref<>(*)(class_, jni::ref<>)>);
+static_assert(check_info<m_label_int, jni::string(jint), std::string(*)(int)>);
+static_assert(check_info<m_label_double, jni::string(jdouble), std::string(*)(double)>);
+static_assert(check_info<m_describe_int, jni::string(jint), std::string(*)(class_, int)>);
+static_assert(check_info<m_describe_double, jni::string(jdouble), std::string(*)(class_, double)>);
+static_assert(check_info<m_counter_format_int, jni::string(jint), std::string(counter::*)(int) const>);
+static_assert(check_info<m_counter_format_double, jni::string(jdouble), std::string(counter::*)(double) const>);
+static_assert(check_info<m_to_global, jni::object<>(jni::object<>), jni::global_ref<>(*)(class_, jni::ref<>)>);
+static_assert(check_info<m_to_weak, jni::object<>(jni::object<>), jni::weak_ref<>(*)(class_, jni::ref<>)>);
 
 // android_critical_native_method
 
@@ -260,12 +290,12 @@ static_assert(check_info<m_critical_neg, jint(jint), jint(*)(jint) noexcept, tru
 // Java method returns void if and only if C++ function does:
 // otherwise native method would return an uninitialized value to Java (or discard C++ result).
 
-template <typename JniType, typename CppType>
-concept valid_info = requires { typename jni::native_method_info<JniType, CppType, 1>; };
+template <typename JavaType, typename CppType>
+concept valid_info = requires { typename jni::native_method_info<JavaType, CppType, 1>; };
 
 static_assert(valid_info<jint(jint), jint(*)(class_, jint)>);
 static_assert(valid_info<void(jint), void(*)(class_, jint)>);
-static_assert(valid_info<jstring_(), std::string(counter::*)() const>);
+static_assert(valid_info<jni::string(), std::string(counter::*)() const>);
 static_assert(!valid_info<jint(jint), void(*)(class_, jint)>);
 static_assert(!valid_info<jint(jint), void(*)(class_, jint) noexcept>);
 static_assert(!valid_info<jint(), void(counter::*)() const noexcept>);
@@ -323,7 +353,7 @@ TEST_CASE("native method: static, JNI types", "[native]")
 	register_natives();
 
 	CHECK(native_test::call_static_method<"add", jint(jint, jint)>(1, 2) == 3);
-	CHECK_FALSE(native_test::call_static_method<"nullString", jstring_()>());
+	CHECK_FALSE(native_test::call_static_method<"nullString", jni::string()>());
 
 	native_test::call_static_method<"setStatic", void(jint)>(77);
 	CHECK(static_value == 77);
@@ -360,19 +390,19 @@ TEST_CASE("native method: static, C++ types", "[native]")
 {
 	register_natives();
 
-	std::string s = native_test::call_static_method<"concat", jstring_(jstring_, jstring_)>("abc", "def");
+	std::string s = native_test::call_static_method<"concat", jni::string(jni::string, jni::string)>("abc", "def");
 	CHECK(s == "abcdef");
 
-	s = native_test::call_static_method<"concatRef", jstring_(jstring_, jstring_)>("abc", "def");
+	s = native_test::call_static_method<"concatRef", jni::string(jni::string, jni::string)>("abc", "def");
 	CHECK(s == "abc+def");
 
-	std::vector<int> r = native_test::call_static_method<"range", jni::ref<jni::array<jint>>(jint)>(4);
+	std::vector<int> r = native_test::call_static_method<"range", jni::array<jint>(jint)>(4);
 	CHECK(r == std::vector<int>{ 0, 1, 2, 3 });
 
-	auto a = jni::convert_jni<jni::ref<jni::array<jint>>>(std::vector<int>{ 1, 2, 3, 4 });
-	CHECK(native_test::call_static_method<"sum", jint(jni::ref<jni::array<jint>>)>(a) == 10);
+	auto a = jni::convert_jni<jni::array<jint>>(std::vector<int>{ 1, 2, 3, 4 });
+	CHECK(native_test::call_static_method<"sum", jint(jni::array<jint>)>(a) == 10);
 
-	std::vector<std::string> v = native_test::call_static_method<"repeat", jni::ref<jni::array<jni::string>>(jstring_, jint)>("x", 3);
+	std::vector<std::string> v = native_test::call_static_method<"repeat", jni::array<jni::string>(jni::string, jint)>("x", 3);
 	CHECK(v == std::vector<std::string>{ "x", "x", "x" });
 
 	CHECK(native_test::call_static_method<"isEven", jboolean(jint)>(4) == JNI_TRUE);
@@ -386,13 +416,13 @@ TEST_CASE("native method: static, overloaded C++ functions", "[native]")
 {
 	register_natives();
 
-	SECTION("selected by JniType, without ref<class_> parameter")
+	SECTION("selected by JavaType, without ref<class_> parameter")
 	{
 		CHECK(native_test::call_static_method<"twiceInt", jint(jint)>(21) == 42);
 		CHECK(native_test::call_static_method<"twiceLong", jlong(jlong)>(jlong(1) << 40) == jlong(1) << 41);
 	}
 
-	SECTION("selected by JniType, with ref<class_> parameter")
+	SECTION("selected by JavaType, with ref<class_> parameter")
 	{
 		CHECK(native_test::call_static_method<"negInt", jint(jint)>(5) == -5);
 		CHECK(native_test::call_static_method<"negLong", jlong(jlong)>(jlong(1) << 40) == -(jlong(1) << 40));
@@ -400,17 +430,17 @@ TEST_CASE("native method: static, overloaded C++ functions", "[native]")
 
 	SECTION("selected by CppType, without ref<class_> parameter")
 	{
-		std::string s = native_test::call_static_method<"labelInt", jstring_(jint)>(3);
+		std::string s = native_test::call_static_method<"labelInt", jni::string(jint)>(3);
 		CHECK(s == "int 3");
-		s = native_test::call_static_method<"labelDouble", jstring_(jdouble)>(0.5);
+		s = native_test::call_static_method<"labelDouble", jni::string(jdouble)>(0.5);
 		CHECK(s == "double 0.500000");
 	}
 
 	SECTION("selected by CppType, with ref<class_> parameter")
 	{
-		std::string s = native_test::call_static_method<"describeInt", jstring_(jint)>(3);
+		std::string s = native_test::call_static_method<"describeInt", jni::string(jint)>(3);
 		CHECK(s == "int 3");
-		s = native_test::call_static_method<"describeDouble", jstring_(jdouble)>(0.5);
+		s = native_test::call_static_method<"describeDouble", jni::string(jdouble)>(0.5);
 		CHECK(s == "double 0.500000");
 	}
 }
@@ -421,10 +451,10 @@ TEST_CASE("native method: instance, ref<T> first parameter", "[native]")
 
 	CHECK(i.obj->call_method<"plusValue", jint(jint)>(3) == 10);
 
-	std::string s = i.obj->call_method<"greet", jstring_(jstring_)>("world");
+	std::string s = i.obj->call_method<"greet", jni::string(jni::string)>("world");
 	CHECK(s == "hello world");
 
-	s = i.obj->call_method<"greetCpp", jstring_(jstring_)>("value");
+	s = i.obj->call_method<"greetCpp", jni::string(jni::string)>("value");
 	CHECK(s == "value 7");
 }
 
@@ -456,11 +486,11 @@ TEST_CASE("native method: instance, C++ member function", "[native]")
 
 	SECTION("C++ types")
 	{
-		std::string s = i.obj->call_method<"counterName", jstring_()>();
+		std::string s = i.obj->call_method<"counterName", jni::string()>();
 		CHECK(s == "counter 10");
 	}
 
-	SECTION("overload selected by JniType")
+	SECTION("overload selected by JavaType")
 	{
 		CHECK(i.obj->call_method<"counterMulInt", jint(jint)>(3) == 30);
 		CHECK(i.obj->call_method<"counterMulLong", jlong(jlong)>(jlong(1) << 40) == 10 * (jlong(1) << 40));
@@ -468,9 +498,9 @@ TEST_CASE("native method: instance, C++ member function", "[native]")
 
 	SECTION("overload selected by CppType")
 	{
-		std::string s = i.obj->call_method<"counterFormatInt", jstring_(jint)>(1);
+		std::string s = i.obj->call_method<"counterFormatInt", jni::string(jint)>(1);
 		CHECK(s == "int 11");
-		s = i.obj->call_method<"counterFormatDouble", jstring_(jdouble)>(0.5);
+		s = i.obj->call_method<"counterFormatDouble", jni::string(jdouble)>(0.5);
 		CHECK(s == "double 10.500000");
 	}
 
@@ -487,7 +517,7 @@ TEST_CASE("native method: reference argument and result are passed as is, not co
 	register_natives();
 
 	auto s = jni::string::new_string_utf("text");
-	CHECK(native_test::call_static_method<"identity", jstring_(jstring_)>(s) == s);
+	CHECK(native_test::call_static_method<"identity", jni::string(jni::string)>(s) == s);
 }
 
 // Owning result is returned to Java as a new local reference: global or weak reference is deleted, not leaked.
@@ -499,22 +529,22 @@ TEST_CASE("native method: global_ref and weak_ref results", "[native]")
 	using weak_reference = jni::object<"java/lang/ref/WeakReference">;
 
 	auto obj = jni::new_object<jni::object<>, void()>();
-	auto weak = jni::new_object<weak_reference, void(jni::ref<>)>(obj);
+	auto weak = jni::new_object<weak_reference, void(jni::object<>)>(obj);
 
-	CHECK(native_test::call_static_method<"toGlobal", jni::ref<>(jni::ref<>)>(obj) == obj);
-	CHECK(native_test::call_static_method<"toWeak", jni::ref<>(jni::ref<>)>(obj) == obj);
+	CHECK(native_test::call_static_method<"toGlobal", jni::object<>(jni::object<>)>(obj) == obj);
+	CHECK(native_test::call_static_method<"toWeak", jni::object<>(jni::object<>)>(obj) == obj);
 
 	obj.reset();
 
 	// Leaked global reference would keep the object alive.
 
-	for (int i = 0; i < 100 && weak->call_method<"get", jni::ref<>()>(); ++i)
+	for (int i = 0; i < 100 && weak->call_method<"get", jni::object<>()>(); ++i)
 	{
 		jni::object<"java/lang/System">::call_static_method<"gc", void()>();
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 
-	CHECK_FALSE(weak->call_method<"get", jni::ref<>()>());
+	CHECK_FALSE(weak->call_method<"get", jni::object<>()>());
 }
 
 TEST_CASE("native method: called from Java", "[native]")
@@ -524,7 +554,7 @@ TEST_CASE("native method: called from Java", "[native]")
 	CHECK(native_test::call_static_method<"callAdd", jint(jint, jint)>(20, 22) == 42);
 	CHECK(i.obj->call_method<"callCounterAdd", jint(jint)>(2) == 3);
 
-	std::string s = i.obj->call_method<"callGreet", jstring_(jstring_)>("java");
+	std::string s = i.obj->call_method<"callGreet", jni::string(jni::string)>("java");
 	CHECK(s == "hello java");
 }
 
@@ -532,7 +562,7 @@ TEST_CASE("native method: C++ exception is visible to Java as com.scapix.CppExce
 {
 	register_natives();
 
-	std::string s = native_test::call_static_method<"catchThrowCpp", jstring_(jstring_)>("thrown from native method");
+	std::string s = native_test::call_static_method<"catchThrowCpp", jni::string(jni::string)>("thrown from native method");
 	CHECK(s == "com.scapix.CppException: std::runtime_error: thrown from native method");
 }
 
@@ -541,9 +571,9 @@ TEST_CASE("native method: C++ exception tunnels through Java back to C++", "[nat
 	SECTION("static")
 	{
 		register_natives();
-		CHECK_THROWS_AS((native_test::call_static_method<"callThrowCpp", void(jstring_)>("thrown from native method")), std::runtime_error);
-		CHECK_THROWS_WITH((native_test::call_static_method<"callThrowCpp", void(jstring_)>("thrown from native method")), "thrown from native method");
-		CHECK_THROWS_WITH((native_test::call_static_method<"throwCpp", void(jstring_)>("called directly")), "called directly");
+		CHECK_THROWS_AS((native_test::call_static_method<"callThrowCpp", void(jni::string)>("thrown from native method")), std::runtime_error);
+		CHECK_THROWS_WITH((native_test::call_static_method<"callThrowCpp", void(jni::string)>("thrown from native method")), "thrown from native method");
+		CHECK_THROWS_WITH((native_test::call_static_method<"throwCpp", void(jni::string)>("called directly")), "called directly");
 	}
 
 	SECTION("member function")
@@ -559,10 +589,10 @@ TEST_CASE("native method: Java exception propagates through native method", "[na
 {
 	register_natives();
 
-	std::string s = native_test::call_static_method<"catchThrowJava", jstring_(jstring_)>("bad state");
+	std::string s = native_test::call_static_method<"catchThrowJava", jni::string(jni::string)>("bad state");
 	CHECK(s == "java.lang.IllegalStateException: bad state");
 
-	CHECK_THROWS_WITH((native_test::call_static_method<"throwJava", void(jstring_)>("bad state")), "java.lang.IllegalStateException: bad state");
+	CHECK_THROWS_WITH((native_test::call_static_method<"throwJava", void(jni::string)>("bad state")), "java.lang.IllegalStateException: bad state");
 
 	CHECK_FALSE(jni::detail::env()->ExceptionCheck());
 }

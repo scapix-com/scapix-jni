@@ -24,7 +24,7 @@ jni::local_ref<array_list> make_list(std::initializer_list<const char*> elements
 	auto list = jni::new_object<array_list, void()>();
 
 	for (auto e : elements)
-		list->call_method<"add", jboolean(jni::ref<>)>(e ? jni::ref<>(jni::string::new_string_utf(e)) : jni::ref<>());
+		list->call_method<"add", jboolean(jni::object<>)>(e ? jni::ref<>(jni::string::new_string_utf(e)) : jni::ref<>());
 
 	return list;
 }
@@ -85,9 +85,9 @@ TEST_CASE("range: Iterable can be iterated more than once", "[range]")
 TEST_CASE("range: Iterator", "[range]")
 {
 	auto list = make_list({ "1", "2", "3" });
-	auto it = list->call_method<"iterator", jni::ref<jni::java_util_iterator>()>();
+	auto it = list->call_method<"iterator", jni::java_util_iterator()>();
 
-	it->call_method<"next", jni::ref<>()>(); // skip first
+	it->call_method<"next", jni::object<>()>(); // skip first
 
 	CHECK(to_vector(jni::range<jni::string>(it)) == std::vector<std::string>{ "2", "3" });
 }
@@ -126,7 +126,7 @@ TEST_CASE("range: long collection", "[range]")
 	auto list = jni::new_object<array_list, void()>();
 
 	for (jint i = 0; i < 1000; ++i)
-		list->call_method<"add", jboolean(jni::ref<>)>(jni::object<"java/lang/Integer">::call_static_method<"valueOf", jni::ref<jni::object<"java/lang/Integer">>(jint)>(i));
+		list->call_method<"add", jboolean(jni::object<>)>(jni::object<"java/lang/Integer">::call_static_method<"valueOf", jni::object<"java/lang/Integer">(jint)>(i));
 
 	jlong sum = 0;
 
@@ -142,7 +142,7 @@ TEST_CASE("range: Java exception during iteration", "[range]")
 	auto r = jni::range<jni::string>(list);
 	auto i = r.begin();
 
-	list->call_method<"add", jboolean(jni::ref<>)>(jni::string::new_string_utf("c"));
+	list->call_method<"add", jboolean(jni::object<>)>(jni::string::new_string_utf("c"));
 
 	CHECK_THROWS_WITH(++i, StartsWith("java.util.ConcurrentModificationException"));
 }

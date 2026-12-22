@@ -58,7 +58,7 @@ public:
 	<
 		class_name,
 		native_method("release", release),
-		native_method<ref<string>()>("getMessage", &cpp_exception_peer::message)
+		native_method<string()>("getMessage", &cpp_exception_peer::message)
 	>;
 
 	cpp_exception_peer* peer() const

@@ -8,15 +8,20 @@
 #define SCAPIX_JNI_DETAIL_API_TYPE_H
 
 #include <scapix/jni/ref.h>
+#include <scapix/jni/type_traits.h>
 
 namespace scapix::jni::detail::api {
 
-template <typename T>
+// J: Java type (or void).
+
+template <typename J>
 struct type;
 
-template <typename T>
-struct type<jni::ref<T>>
+template <object_type J>
+struct type<J>
 {
+	using T = remove_erased_t<J>;
+
 	static local_ref<T> get_field(jobject obj, jfieldID id) noexcept { return local_ref<T>(env()->GetObjectField(obj, id)); }
 	static void set_field(jobject obj, jfieldID id, jni::ref<T> value) noexcept { env()->SetObjectField(obj, id, value.handle()); }
 	static local_ref<T> get_static_field(jclass cls, jfieldID id) noexcept { return local_ref<T>(env()->GetStaticObjectField(cls, id)); }

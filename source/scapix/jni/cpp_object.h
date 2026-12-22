@@ -186,7 +186,7 @@ T& convert_this(ref<object<ClassName>> x)
 }
 
 template <fixed_string ClassName, std::derived_from<cpp_object_peer_base> T>
-struct convert<ref<object<ClassName>>, std::shared_ptr<T>>
+struct convert<object<ClassName>, std::shared_ptr<T>>
 {
 	static std::shared_ptr<T> cpp(ref<cpp_object_of<ClassName, T>> v)
 	{

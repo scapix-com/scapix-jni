@@ -10,8 +10,6 @@
 #ifndef SCAPIX_JNI_OBJECT_BASE_H
 #define SCAPIX_JNI_OBJECT_BASE_H
 
-#include <type_traits>
-#include <utility>
 #include <scapix/jni/object.h>
 
 namespace scapix::jni {
@@ -31,7 +29,9 @@ namespace scapix::jni {
 // {
 //     using object_base = jni::object_base<"java/util/ArrayList">;
 //
-//     jint size() { return object_base::call_method<"size", jint>(); }
+//     jint size() { return object_base::call_method<"size", jint()>(); }
+//     ref<E> get(jint index) { return object_base::call_method<"get", erased<E>(jint)>(index); }
+//     jboolean add(ref<E> e) { return object_base::call_method<"add", jboolean(erased<E>)>(e); }
 // };
 
 template <fixed_string ClassName, typename ...Bases>
@@ -44,30 +44,13 @@ class object_base<ClassName> : private detail::object_impl<ClassName>
 
 protected:
 
+	using impl::new_object;
+	using impl::call_method;
+	using impl::call_static_method;
 	using impl::get_field;
 	using impl::set_field;
 	using impl::get_static_field;
 	using impl::set_static_field;
-
-	// These variants detect signature from parameter types.
-
-	template <typename ...Args>
-	static local_ref<object<ClassName>> new_object(Args&&... args)
-	{
-		return impl::template new_object<void(std::remove_reference_t<Args>...)>(std::forward<Args>(args)...);
-	}
-
-	template <fixed_string Name, typename R, typename ...Args>
-	R call_method(Args&&... args) const
-	{
-		return impl::template call_method<Name, R(std::remove_reference_t<Args>...)>(std::forward<Args>(args)...);
-	}
-
-	template <fixed_string Name, typename R, typename ...Args>
-	static R call_static_method(Args&&... args)
-	{
-		return impl::template call_static_method<Name, R(std::remove_reference_t<Args>...)>(std::forward<Args>(args)...);
-	}
 
 private:
 
