@@ -209,6 +209,11 @@ TEST_CASE("detail::exception_message", "[exception]")
 		CHECK(jni::detail::exception_message(std::make_exception_ptr(exception_test::custom_std_error("message"))) == "exception_test::custom_std_error: message");
 	}
 
+	// Clang targeting MSVC (clang-cl or clang++, 19.1.5 and 22.1.3, with VS 2022 or later headers):
+	// std::throw_with_nested() with std::current_exception() corrupts memory (crash, or heap lock never released: hang later).
+
+#if !(defined(_MSC_VER) && defined(__clang__))
+
 	SECTION("nested exception: followed by cause")
 	{
 		std::exception_ptr p;
@@ -229,13 +234,10 @@ TEST_CASE("detail::exception_message", "[exception]")
 			p = std::current_exception();
 		}
 
-	#if defined(_MSC_VER) && defined(__clang__)
-		// clang-cl: copy of exception made by std::rethrow_exception() loses nested_exception::nested_ptr()
-		CHECK_THAT(jni::detail::exception_message(p), ContainsSubstring(": outer"));
-	#else
 		CHECK_THAT(jni::detail::exception_message(p), ContainsSubstring(": outer; caused by: std::logic_error: inner"));
-	#endif
 	}
+
+#endif
 
 	SECTION("other exception: type name")
 	{
