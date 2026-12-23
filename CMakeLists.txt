@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28...4.5)
 
-project(scapix-jni VERSION 2.8.7 LANGUAGES CXX)
+project(scapix-jni VERSION 2.9.0 LANGUAGES CXX)
 
 option(SCAPIX_JNI_CACHE_CLASS_LOADER "Load classes with cached ClassLoader instead of JNI FindClass()" ON)
 option(SCAPIX_JNI_AUTO_ATTACH_THREAD "Automatically attach native threads to JVM" ON)
@@ -58,6 +58,13 @@ else()
         string(REGEX REPLACE "^JAVA_VERSION=\"?([^\"]*)\"?$" "\\1" jdk_version "${jdk_version}")
     endif()
 
+    # Major version: 8 for "1.8.0_402", 21 for "21.0.1", empty if unknown.
+
+    set(jdk_major "")
+    if(jdk_version MATCHES "^(1\\.)?([0-9]+)")
+        set(jdk_major "${CMAKE_MATCH_2}")
+    endif()
+
     if(jdk_version MATCHES "^1\\.")
         set(platform_classes "${jdk_home}/lib/ct.sym")
         set(platform_classes_type FILEPATH)
@@ -80,13 +87,13 @@ message(STATUS "SCAPIX_JNI_PLATFORM_CLASSES: ${SCAPIX_JNI_PLATFORM_CLASSES}")
 if(NOT EXISTS "${SCAPIX_JNI_PLATFORM_CLASSES}")
     set(hint "")
     if(NOT ANDROID AND SCAPIX_JNI_PLATFORM_CLASSES STREQUAL "${jdk_home}/jmods")
-        string(REGEX MATCH "^[0-9]+" jdk_major "${jdk_version}")
-        if(NOT jdk_major)
-            set(jdk_major "<version>")
+        set(package_version "${jdk_major}")
+        if(NOT package_version)
+            set(package_version "<version>")
         endif()
         string(CONCAT hint
             "\nThis JDK (${jdk_home}) does not include the jmods directory. "
-            "Some Linux distributions package jmods separately (e.g. 'openjdk-${jdk_major}-jmods'); install it if available. "
+            "Some Linux distributions package jmods separately (e.g. 'openjdk-${package_version}-jmods'); install it if available. "
             "Some JDK 24+ builds do not ship jmods at all (JEP 493); use a JDK distribution that includes them. "
             "Alternatively, set SCAPIX_JNI_PLATFORM_CLASSES to an existing jmods directory.")
     endif()
@@ -135,6 +142,10 @@ set_target_properties(scapix_jni PROPERTIES
 if(NOT ANDROID)
 
     target_link_libraries(scapix_jni PUBLIC JNI::JVM)
+
+    # SCAPIX_JNI_JDK_VERSION: major version of the JDK found by FindJNI (8, 21, etc.), empty if unknown. Not set for Android.
+
+    set_property(TARGET scapix_jni PROPERTY SCAPIX_JNI_JDK_VERSION "${jdk_major}")
 
     # Java 8 class files: loaded by any JVM since Java 8 and by Android, whichever JDK builds them.
     # --release (JDK 9+) also restricts code to Java 8 API. -Xlint:-options: JDK 21+ warns that release 8 is obsolete.
