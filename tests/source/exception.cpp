@@ -211,6 +211,7 @@ TEST_CASE("detail::exception_message", "[exception]")
 
 	// Clang targeting MSVC (clang-cl or clang++, 19.1.5 and 22.1.3, with VS 2022 or later headers):
 	// std::throw_with_nested() with std::current_exception() corrupts memory (crash, or heap lock never released: hang later).
+	// https://github.com/llvm/llvm-project/issues/191462
 
 #if !(defined(_MSC_VER) && defined(__clang__))
 
