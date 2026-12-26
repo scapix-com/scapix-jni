@@ -7,6 +7,7 @@
 #ifndef SCAPIX_JNI_JAVA_API_INIT_H
 #define SCAPIX_JNI_JAVA_API_INIT_H
 
+#include <limits>
 #include <scapix/jni/object_base.h>
 #include <scapix/jni/ref.h>
 #include <scapix/jni/array.h>
