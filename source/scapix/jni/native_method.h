@@ -82,9 +82,9 @@ using native_t = typename native_type<J>::type;
 // Argument of native function: borrowed, JVM keeps ownership.
 
 template <typename J>
-value_t<J> native_arg(native_t<J> a) noexcept
+param_t<J> native_arg(native_t<J> a) noexcept
 {
-	return value_t<J>(a);
+	return param_t<J>(a);
 }
 
 // Result of native function: ownership passes to JVM, as local reference.
@@ -107,6 +107,11 @@ jobject native_result(ref<T, Scope>&& r) noexcept
 
 	return r.release();
 }
+
+// Result of native method, before native_result(): ref<T> (not owning, or owning a reference of any scope), primitive, void.
+
+template <java_return_type J>
+using native_result_t = typename to_value<J>::param_type;
 
 // Arguments: native type -> JNI value type (native_arg) -> C++ type (convert_cpp), in f.
 // Result: C++ type -> JNI value type (convert_jni) -> native type (native_result).

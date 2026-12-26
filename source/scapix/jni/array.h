@@ -45,7 +45,8 @@ public:
 
 	using handle_type = typename array::handle_type;
 
-	// Proxy for an array element: conversion to ref<T> reads it, assignment writes it, one JNI call each.
+	// Proxy for an array element: conversion to local_ref<T> (or ref<T>, owning the same local reference) reads it,
+	// assignment writes it, one JNI call each.
 
 	class reference
 	{
@@ -59,9 +60,10 @@ public:
 
 		void operator & () = delete;
 
+		operator local_ref<T>() const { return get(); }
 		operator ref<T>() const { return get(); }
-		ref<T> get() const { return get_element(arr, pos); }
-		ref<T> operator -> () const { return get(); }
+		local_ref<T> get() const { return get_element(arr, pos); }
+		local_ref<T> operator -> () const { return get(); }
 
 	private:
 
@@ -81,7 +83,7 @@ public:
 	public:
 
 		using difference_type = jsize;
-		using value_type = ref<T>;
+		using value_type = local_ref<T>;
 		using pointer = void;
 		using reference = array::reference;
 		using iterator_category = std::random_access_iterator_tag;
@@ -120,7 +122,7 @@ public:
 
 	};
 
-	using value_type = ref<T>;
+	using value_type = local_ref<T>;
 	using size_type = jsize;
 	using difference_type = jsize;
 	using pointer = void;
@@ -135,7 +137,7 @@ public:
 	reference operator[](size_type pos) const { return reference(this->handle(), pos); }
 	reference at(size_type pos) const { check_range(pos); return (*this)[pos]; }
 
-	static ref<array> new_array(jsize len, ref<T> init = {})
+	static local_ref<array> new_array(jsize len, ref<T> init = {})
 	{
 		return detail::check_result<array>(detail::env()->NewObjectArray(len, raw_object<T>::class_object().handle(), init.handle()));
 	}
@@ -148,7 +150,7 @@ private:
 			throw std::out_of_range("scapix::jni::array::at");
 	}
 
-	static ref<T> get_element(handle_type arr, jsize index)
+	static local_ref<T> get_element(handle_type arr, jsize index)
 	{
 		jobject element = detail::env()->GetObjectArrayElement(arr, index);
 		detail::check_exception();
@@ -269,7 +271,7 @@ class array<T> : public array_base<T>
 {
 public:
 
-	static ref<array> new_array(jsize len)
+	static local_ref<array> new_array(jsize len)
 	{
 		return detail::check_result<array>(detail::api::type<T>::new_array(len));
 	}

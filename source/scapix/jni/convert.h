@@ -43,7 +43,7 @@ struct convert<J, std::shared_ptr<T>>
 		return std::make_shared<T>(convert_cpp<T>(value));
 	}
 
-	static ref<J> jni(const std::shared_ptr<T>& value)
+	static local_ref<J> jni(const std::shared_ptr<T>& value)
 	{
 		if (!value)
 			return nullptr;
@@ -126,7 +126,7 @@ struct convert_string
 		return str;
 	}
 
-	static ref<string> jni(std::string_view str)
+	static local_ref<string> jni(std::string_view str)
 	{
 		// UTF-16 code units: at most one per UTF-8 byte.
 
@@ -151,7 +151,7 @@ struct convert_u16string
 		return str;
 	}
 
-	static ref<string> jni(std::u16string_view str)
+	static local_ref<string> jni(std::u16string_view str)
 	{
 		return string::new_string(std::span(reinterpret_cast<const jchar*>(str.data()), str.size()));
 	}
@@ -173,7 +173,7 @@ struct convert_string_like
 		return Converter::cpp(std::move(obj));
 	}
 
-	static ref<string> jni(const Cpp& value)
+	static local_ref<string> jni(const Cpp& value)
 	{
 		if constexpr (std::convertible_to<const Cpp&, std::basic_string_view<Char>>)
 		{
@@ -237,7 +237,7 @@ struct convert<J, Cpp>
 		return convert_cpp<Cpp>(obj->template call_method<boxed_traits::method, primitive_type()>());
 	}
 
-	static ref<boxed_object> jni(Cpp value)
+	static local_ref<boxed_object> jni(Cpp value)
 	{
 		return boxed_object::template call_static_method<"valueOf", boxed_object(primitive_type)>(convert_jni<primitive_type>(value));
 	}
@@ -255,7 +255,7 @@ struct convert<array<J>, std::vector<T, A>>
 		return v;
 	}
 
-	static ref<array<J>> jni(const std::vector<T, A>& v)
+	static local_ref<array<J>> jni(const std::vector<T, A>& v)
 	{
 		auto a = array<J>::new_array(detail::to_jsize(v.size()));
 		a->set_region(0, std::span(reinterpret_cast<const J*>(v.data()), v.size()));
@@ -272,7 +272,7 @@ struct convert<array<jboolean>, std::vector<bool, A>>
 		return std::vector<bool, A>(e.begin(), e.end());
 	}
 
-	static ref<array<jboolean>> jni(const std::vector<bool, A>& v)
+	static local_ref<array<jboolean>> jni(const std::vector<bool, A>& v)
 	{
 		const auto size = detail::to_jsize(v.size());
 		auto a = array<jboolean>::new_array(size);
@@ -297,7 +297,7 @@ struct convert<array<J>, std::vector<T, A>>
 		return v;
 	}
 
-	static ref<array<J>> jni(const std::vector<T, A>& v)
+	static local_ref<array<J>> jni(const std::vector<T, A>& v)
 	{
 		const auto size = detail::to_jsize(v.size());
 		auto a = array<J>::new_array(size);
@@ -332,7 +332,7 @@ inline jint hash_capacity(std::size_t size)
 }
 
 template <typename JavaClass>
-ref<JavaClass> new_container(std::size_t size)
+local_ref<JavaClass> new_container(std::size_t size)
 {
 	if constexpr (same_class_as<JavaClass, java_util_hashmap> || same_class_as<JavaClass, java_util_hashset>)
 		return new_object<JavaClass, void(jint)>(hash_capacity(size));
@@ -340,7 +340,7 @@ ref<JavaClass> new_container(std::size_t size)
 		return new_object<JavaClass, void()>();
 }
 
-// Calls f(ref<E>) for each element of Java collection, after reserving space for them in C++ container (if it can).
+// Calls f(local_ref<E>) for each element of Java collection, after reserving space for them in C++ container (if it can).
 // toArray() is one Java call, while Java iterator needs two (hasNext() and next()) for each element.
 
 template <typename E, typename Container, typename F>
@@ -367,7 +367,7 @@ struct convert_set
 	{
 		Set s;
 
-		detail::for_each_element<JE>(static_pointer_cast<java_util_collection>(obj), s, [&](ref<JE> e)
+		detail::for_each_element<JE>(static_pointer_cast<java_util_collection>(obj), s, [&](local_ref<JE> e)
 		{
 			s.emplace_hint(s.end(), convert_cpp<typename Set::value_type>(std::move(e)));
 		});
@@ -375,7 +375,7 @@ struct convert_set
 		return s;
 	}
 
-	static ref<JavaClass> jni(const Set& s)
+	static local_ref<JavaClass> jni(const Set& s)
 	{
 		auto obj = detail::new_container<JavaClass>(s.size());
 		ref<java_util_collection> collection = obj;
@@ -395,7 +395,7 @@ struct convert_map
 		Map m;
 		auto entries = static_pointer_cast<java_util_map>(obj)->call_method<"entrySet", java_util_set()>();
 
-		detail::for_each_element<java_util_map_entry>(entries, m, [&](ref<java_util_map_entry> e)
+		detail::for_each_element<java_util_map_entry>(entries, m, [&](local_ref<java_util_map_entry> e)
 		{
 			m.emplace_hint
 			(
@@ -408,7 +408,7 @@ struct convert_map
 		return m;
 	}
 
-	static ref<JavaClass> jni(const Map& m)
+	static local_ref<JavaClass> jni(const Map& m)
 	{
 		auto obj = detail::new_container<JavaClass>(m.size());
 		ref<java_util_map> map = obj;
@@ -449,7 +449,7 @@ struct convert<Jni, Struct>
 	using struct_object = object<struct_<Struct>::class_name>;
 	using fields = typename struct_<Struct>::fields;
 
-	static ref<struct_object> jni(const Struct& value)
+	static local_ref<struct_object> jni(const Struct& value)
 	{
 		auto obj = new_object<struct_object, void()>();
 

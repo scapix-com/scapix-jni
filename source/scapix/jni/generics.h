@@ -43,9 +43,9 @@ struct element_type<parameterized<T, Args...>>
 // the signature of "E get(int)" in List<E> is "(I)Ljava/lang/Object;", for any E.
 // Erasure is a raw type: E in Enum<E extends Enum<E>> is erased to raw Enum, not Enum<E>.
 //
-// Used only in signatures: values are ref<T>, not ref<erased<T>>.
+// Used only in signatures: values are ref<T> and local_ref<T>, not ref<erased<T>>.
 //
-// ref<java::lang::String> s = list->call_method<"get", erased<java::lang::String>(jint)>(0);
+// local_ref<java::lang::String> s = list->call_method<"get", erased<java::lang::String>(jint)>(0);
 
 template <typename T, typename Erasure = object<>>
 class erased;

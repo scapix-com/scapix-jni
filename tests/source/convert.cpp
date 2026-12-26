@@ -92,8 +92,8 @@ TEST_CASE("convert_jni returns requested type", "[convert]")
 {
 	using map = jni::parameterized<jni::java_util_map, jni::string, jni::string>;
 
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<map>(std::map<std::string, std::string>())), jni::ref<map>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::string>(std::string())), jni::ref<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<map>(std::map<std::string, std::string>())), jni::local_ref<map>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::string>(std::string())), jni::local_ref<jni::string>>);
 	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jint>(1)), jint>);
 }
 
@@ -109,6 +109,22 @@ TEST_CASE("convert ref to ref: same reference, not converted", "[convert]")
 	CHECK(jni::convert_jni<jni::object<>>(s) == s);
 	CHECK(jni::convert_jni<jni::string>(jni::global_ref<jni::string>(s)) == s);
 	CHECK(jni::convert_jni<jni::erased<jni::string>>(s) == s);
+
+	// Named: not owning. Moved: the same scope.
+
+	jni::local_ref<jni::string> l = s;
+	const jstring h = l.handle();
+
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(l)), jni::ref<>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(std::move(l))), jni::local_ref<>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::string>(std::declval<jni::global_ref<jni::string>>())), jni::global_ref<jni::string>>);
+
+	CHECK(jni::convert_jni<jni::object<>>(l).get_scope() == jni::scope::generic);
+	CHECK(jni::convert_jni<jni::object<>>(l).handle() == h);
+
+	auto o = jni::convert_jni<jni::object<>>(std::move(l));
+	CHECK_FALSE(l);
+	CHECK(o.handle() == h);
 }
 
 TEST_CASE("convert_cpp accepts ref of any scope", "[convert]")

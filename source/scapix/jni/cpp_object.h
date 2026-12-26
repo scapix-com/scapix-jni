@@ -193,7 +193,7 @@ struct convert<object<ClassName>, std::shared_ptr<T>>
 		return std::static_pointer_cast<T>(v->shared_peer());
 	}
 
-	static ref<cpp_object_of<ClassName, T>> jni(std::shared_ptr<T> v)
+	static local_ref<cpp_object_of<ClassName, T>> jni(std::shared_ptr<T> v)
 	{
 		if (!v)
 			return nullptr;

@@ -57,7 +57,7 @@ class Object : public jni::object_base<"java/lang/Object">
 {
 public:
 
-	static jni::ref<Object> new_object() { return object_base::new_object<void()>(); }
+	static jni::local_ref<Object> new_object() { return object_base::new_object<void()>(); }
 	jint hashCode() { return call_method<"hashCode", jint()>(); }
 };
 
@@ -72,8 +72,8 @@ class Integer : public jni::object_base<"java/lang/Integer", Number>
 {
 public:
 
-	static jni::ref<Integer> new_object(jint value) { return object_base::new_object<void(jint)>(value); }
-	static jni::ref<Integer> valueOf(jint i) { return call_static_method<"valueOf", Integer(jint)>(i); }
+	static jni::local_ref<Integer> new_object(jint value) { return object_base::new_object<void(jint)>(value); }
+	static jni::local_ref<Integer> valueOf(jint i) { return call_static_method<"valueOf", Integer(jint)>(i); }
 	static jint MAX_VALUE() { return get_static_field<"MAX_VALUE", jint>(); }
 };
 
@@ -84,14 +84,14 @@ class ArrayList : public jni::object_base<"java/util/ArrayList", Object>
 
 public:
 
-	static jni::ref<ArrayList<E>> new_object() { return object_base::new_object<void()>(); }
-	static jni::ref<ArrayList<E>> new_object(jint initialCapacity) { return object_base::new_object<void(jint)>(initialCapacity); }
+	static jni::local_ref<ArrayList<E>> new_object() { return object_base::new_object<void()>(); }
+	static jni::local_ref<ArrayList<E>> new_object(jint initialCapacity) { return object_base::new_object<void(jint)>(initialCapacity); }
 	jint size() { return object_base::call_method<"size", jint()>(); }
 	jboolean add(jni::ref<E> e) { return object_base::call_method<"add", jboolean(jni::erased<E>)>(e); }
-	jni::ref<E> get(jint index) { return object_base::call_method<"get", jni::erased<E>(jint)>(index); }
+	jni::local_ref<E> get(jint index) { return object_base::call_method<"get", jni::erased<E>(jint)>(index); }
 
 	template <typename T>
-	jni::ref<jni::array<T>> toArray(jni::ref<jni::array<T>> a) { return object_base::call_method<"toArray", jni::array<jni::erased<T>>(jni::array<jni::erased<T>>)>(a); }
+	jni::local_ref<jni::array<T>> toArray(jni::ref<jni::array<T>> a) { return object_base::call_method<"toArray", jni::array<jni::erased<T>>(jni::array<jni::erased<T>>)>(a); }
 };
 
 // Members of object_base are not accessible outside of generated classes.
@@ -159,7 +159,7 @@ TEST_CASE("object_base", "[object_base]")
 		CHECK(list->get(0)->intValue() == 5);
 		CHECK(ArrayList<Integer>::new_object()->size() == 0);
 
-		auto a = list->toArray(jni::array<Integer>::new_array(0));
+		auto a = list->toArray<Integer>(jni::array<Integer>::new_array(0)); // T is not deduced: argument is local_ref, not ref
 		REQUIRE(a->size() == 1);
 		CHECK(a[0]->intValue() == 5);
 	}

@@ -23,7 +23,7 @@ class functional_interface<ClassName, R(Args...), Name> : public object<ClassNam
 {
 public:
 
-	value_t<R> call(value_t<Args>... args) const
+	return_t<R> call(param_t<Args>... args) const
 	{
 		return this->template call_method<Name, R(Args...)>(args...);
 	}

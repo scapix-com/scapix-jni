@@ -167,11 +167,11 @@ concept return_type = param_type<T> || std::is_void_v<T>;
 
 // java_t
 //
-// JNI value type           ->  Java type
+// JNI value type              ->  Java type
 //
-// ref<T, Scope>            ->  T
-// primitive, void          ->  itself
-// ref<T>(jint, ref<U>)     ->  T(jint, U)
+// ref<T, Scope>               ->  T
+// primitive, void             ->  itself
+// local_ref<T>(jint, ref<U>)  ->  T(jint, U)
 
 namespace detail {
 
@@ -201,14 +201,18 @@ struct to_java<R(Args...)>
 template <typename T>
 using java_t = typename detail::to_java<T>::type;
 
-// value_t
+// param_t, return_t, function_t
 //
 // Java type                ->  JNI value type
 //
-// T                        ->  ref<T>
-// erased<T>                ->  ref<T> (erasure is only a part of signature)
-// primitive, void          ->  itself
-// T(jint, U)               ->  ref<T>(jint, ref<U>)
+//                              param_t                 return_t
+// T                        ->  ref<T>                  local_ref<T>
+// erased<T>                ->  ref<T>                  local_ref<T> (erasure is only a part of signature)
+// primitive                ->  itself                  itself
+// void                     ->                          void
+//
+//                              function_t
+// T(jint, U)               ->  local_ref<T>(jint, ref<U>)
 
 namespace detail {
 
@@ -218,30 +222,41 @@ struct to_value;
 template <primitive_return_type T>
 struct to_value<T>
 {
-	using type = T;
+	using param_type = T;
+	using return_type = T;
 };
 
 template <object_type T>
 struct to_value<T>
 {
-	using type = ref<remove_erased_t<T>>;
+	using param_type = ref<remove_erased_t<T>>;
+	using return_type = ref<remove_erased_t<T>, scope::local>;
 };
 
+template <typename T>
+struct to_function;
+
 template <typename R, typename ...Args>
-struct to_value<R(Args...)>
+struct to_function<R(Args...)>
 {
-	using type = typename to_value<R>::type(typename to_value<Args>::type...);
+	using type = typename to_value<R>::return_type(typename to_value<Args>::param_type...);
 };
 
 } // namespace detail
 
+template <java_type T>
+using param_t = typename detail::to_value<T>::param_type;
+
+template <java_return_type T>
+using return_t = typename detail::to_value<T>::return_type;
+
 template <typename T>
-using value_t = typename detail::to_value<T>::type;
+using function_t = typename detail::to_function<T>::type;
 
 // method_type, init_method_type, android_critical_native_method_type
 //
 // Java method signature, spelled as C++ function type using Java types, not JNI value types:
-// string(jint, throwable), not ref<string>(jint, ref<throwable>).
+// string(jint, throwable), not local_ref<string>(jint, ref<throwable>).
 
 namespace detail {
 

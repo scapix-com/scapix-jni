@@ -85,6 +85,15 @@ public:
 	template <object_convertible_to<element_type> Y, scope S>
 	ref(ref<Y, S>&& r) : handle_(Scope == r.get_scope() ? r.release() : new_ref(r)) {}
 
+	// Not for weak_ref: object can be garbage collected during conversion.
+
+	template <typename X>
+		requires (Scope != scope::weak && has_convert_cpp<T, X>)
+	operator X() const
+	{
+		return convert_cpp<X>(*this);
+	}
+
 	~ref()
 	{
 		if (handle())

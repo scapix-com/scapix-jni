@@ -15,7 +15,7 @@
 #include <scapix/jni/object.h>
 #include <scapix/jni/functional_interface.h>
 #include <scapix/jni/convert.h>
-#include <scapix/jni/fwd/native_method.h>
+#include <scapix/jni/native_method.h>
 
 namespace scapix::jni {
 
@@ -46,12 +46,14 @@ private:
 template <typename Jni>
 class cpp_function_peer_of;
 
+// call() can return a reference owned by someone else (C++ function returning ref), so its result is not local_ref.
+
 template <typename JavaR, typename ...JavaArgs>
 class cpp_function_peer_of<JavaR(JavaArgs...)> : public cpp_function_peer
 {
 public:
 
-	virtual value_t<JavaR> call(value_t<JavaArgs>... args) = 0;
+	virtual detail::native_result_t<JavaR> call(param_t<JavaArgs>... args) = 0;
 
 };
 
@@ -65,7 +67,7 @@ public:
 
 	cpp_function_peer_impl(std::function<R(Args...)>&& f) : func(std::move(f)) {}
 
-	value_t<JavaR> call(value_t<JavaArgs>... args) override
+	detail::native_result_t<JavaR> call(param_t<JavaArgs>... args) override
 	{
 		if constexpr (std::is_void_v<JavaR>)
 			func(convert_cpp<Args>(std::move(args))...);
@@ -186,7 +188,7 @@ struct convert<functional_interface<ClassName, JavaR(JavaArgs...), Name>, std::f
 		return java_function{ global_ref<java_interface>(i) };
 	}
 
-	static ref<java_interface> jni(std::function<R(Args...)> f)
+	static local_ref<java_interface> jni(std::function<R(Args...)> f)
 	{
 		if (!f)
 			return nullptr;

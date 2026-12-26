@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <scapix/jni/ref.h>
@@ -84,6 +85,18 @@ TEST_CASE("ref scopes", "[ref]")
 	{
 		jni::local_ref<> obj = local;
 		CHECK(obj == local);
+	}
+
+	SECTION("owning reference converts to C++ type, like ref")
+	{
+		const jni::global_ref<jni::string> global = local;
+		std::string l = local;
+		std::string g = global;
+		CHECK(l == "abc");
+		CHECK(g == "abc");
+
+		static_assert(!std::is_convertible_v<jni::local_ref<jni::string>, int>);
+		static_assert(!std::is_convertible_v<jni::weak_ref<jni::string>, std::string>);
 	}
 
 	SECTION("reset, release, swap")

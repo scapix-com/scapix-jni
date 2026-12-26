@@ -30,7 +30,7 @@ namespace scapix::jni {
 //     using object_base = jni::object_base<"java/util/ArrayList">;
 //
 //     jint size() { return object_base::call_method<"size", jint()>(); }
-//     ref<E> get(jint index) { return object_base::call_method<"get", erased<E>(jint)>(index); }
+//     local_ref<E> get(jint index) { return object_base::call_method<"get", erased<E>(jint)>(index); }
 //     jboolean add(ref<E> e) { return object_base::call_method<"add", jboolean(erased<E>)>(e); }
 // };
 

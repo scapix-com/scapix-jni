@@ -69,21 +69,26 @@ static_assert(jni::init_method_type<void(jni::string)>);
 static_assert(!jni::init_method_type<void(jni::ref<jni::string>)>);
 static_assert(!jni::init_method_type<jint()>);
 
-// Java type <-> JNI value type.
+// Java type <-> JNI value type: arguments are ref, results are local_ref.
 
-template <typename Java, typename Value>
-constexpr bool same_value_type = std::is_same_v<jni::value_t<Java>, Value> && std::is_same_v<jni::java_t<Value>, Java>;
+template <typename Java, typename Param, typename Return>
+constexpr bool same_value_type =
+	std::is_same_v<jni::param_t<Java>, Param> && std::is_same_v<jni::java_t<Param>, Java> &&
+	std::is_same_v<jni::return_t<Java>, Return> && std::is_same_v<jni::java_t<Return>, Java>;
 
-static_assert(same_value_type<void, void>);
-static_assert(same_value_type<jint, jint>);
-static_assert(same_value_type<jni::string, jni::ref<jni::string>>);
-static_assert(same_value_type<incomplete, jni::ref<incomplete>>);
-static_assert(same_value_type<jni::array<jni::string>, jni::ref<jni::array<jni::string>>>);
-static_assert(same_value_type<jni::string(jint, integer), jni::ref<jni::string>(jint, jni::ref<integer>)>);
+static_assert(same_value_type<jint, jint, jint>);
+static_assert(same_value_type<jni::string, jni::ref<jni::string>, jni::local_ref<jni::string>>);
+static_assert(same_value_type<incomplete, jni::ref<incomplete>, jni::local_ref<incomplete>>);
+static_assert(same_value_type<jni::array<jni::string>, jni::ref<jni::array<jni::string>>, jni::local_ref<jni::array<jni::string>>>);
 
+static_assert(std::is_same_v<jni::return_t<void>, void> && std::is_same_v<jni::java_t<void>, void>);
 static_assert(std::is_same_v<jni::java_t<jni::global_ref<jni::string>>, jni::string>);
+
+static_assert(std::is_same_v<jni::function_t<jni::string(jint, integer)>, jni::local_ref<jni::string>(jint, jni::ref<integer>)>);
+static_assert(std::is_same_v<jni::java_t<jni::local_ref<jni::string>(jint, jni::ref<integer>)>, jni::string(jint, integer)>);
 
 // Erasure is only a part of signature, not of value type.
 
-static_assert(std::is_same_v<jni::value_t<jni::erased<jni::string>>, jni::ref<jni::string>>);
-static_assert(std::is_same_v<jni::value_t<jni::array<jni::erased<jni::string>>>, jni::ref<jni::array<jni::string>>>);
+static_assert(std::is_same_v<jni::param_t<jni::erased<jni::string>>, jni::ref<jni::string>>);
+static_assert(std::is_same_v<jni::return_t<jni::erased<jni::string>>, jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<jni::return_t<jni::array<jni::erased<jni::string>>>, jni::local_ref<jni::array<jni::string>>>);

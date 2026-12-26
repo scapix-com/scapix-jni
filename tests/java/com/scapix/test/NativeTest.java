@@ -42,9 +42,10 @@ public class NativeTest
 	public static native boolean isEven(int v);
 	public static native int nextColor(int color);
 
-	// static, reference results: same reference, global_ref, weak_ref
+	// static, reference results: ref (same reference), local_ref, global_ref, weak_ref
 
 	public static native String identity(String s);
+	public static native Object toLocal(Object o);
 	public static native Object toGlobal(Object o);
 	public static native Object toWeak(Object o);
 

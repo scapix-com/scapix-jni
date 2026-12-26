@@ -2,6 +2,8 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <scapix/jni/object.h>
 #include <scapix/jni/string.h>
@@ -164,6 +166,19 @@ TEST_CASE("fields", "[object]")
 		test_class::set_static_field<"staticIntField", jint>(2);
 	}
 }
+
+// JNI calls return new local references: result is local_ref.
+
+static_assert(std::is_same_v<decltype(jni::object<>::new_object<void()>()), jni::local_ref<>>);
+static_assert(std::is_same_v<decltype(std::declval<jni::ref<>>()->call_method<"toString", jni::string()>()), jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<decltype(std::declval<jni::ref<>>()->call_nonvirtual_method<"toString", jni::string()>()), jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<decltype(jni::string::call_static_method<"valueOf", jni::string(jint)>(1)), jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<decltype(std::declval<jni::ref<>>()->get_field<"field", jni::string>()), jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<decltype(jni::object<>::get_static_field<"field", jni::string>()), jni::local_ref<jni::string>>);
+static_assert(std::is_same_v<decltype(test_class::to_reflected_method<"add", jint(jint, jint)>()), jni::local_ref<jni::object<"java/lang/reflect/Executable">>>);
+static_assert(std::is_same_v<decltype(test_class::to_reflected_static_field<"staticIntField", jint>()), jni::local_ref<jni::object<"java/lang/reflect/Field">>>);
+static_assert(std::is_same_v<decltype(jni::array<jint>::new_array(1)), jni::local_ref<jni::array<jint>>>);
+static_assert(std::is_same_v<decltype(jni::array<jni::string>::new_array(1)), jni::local_ref<jni::array<jni::string>>>);
 
 TEST_CASE("reflection", "[object]")
 {

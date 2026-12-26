@@ -254,6 +254,19 @@ TEST_CASE("object array", "[array]")
 		CHECK(std::string(a[1].get()) == "y");
 	}
 
+	SECTION("element is read as local_ref, or as ref owning it")
+	{
+		static_assert(std::is_same_v<decltype(a[1].get()), jni::local_ref<jni::string>>);
+		static_assert(std::is_same_v<std::iter_value_t<jni::array<jni::string>::iterator>, jni::local_ref<jni::string>>);
+
+		jni::local_ref<jni::string> l = a[1];
+		CHECK(std::string(l) == "one");
+
+		jni::ref<jni::string> r = a[1];
+		CHECK(r.get_scope() == jni::scope::local);
+		CHECK(r == l);
+	}
+
 	SECTION("init value")
 	{
 		auto b = jni::array<jni::string>::new_array(2, jni::string::new_string_utf("x"));
