@@ -13,7 +13,9 @@
 #include <utility>
 #include <scapix/core/immortal.h>
 #include <scapix/core/fixed_string.h>
-#include <scapix/jni/detail/api.h>
+#include <scapix/jni/detail/api/call.h>
+#include <scapix/jni/detail/api/type.h>
+#include <scapix/jni/detail/exception.h>
 #include <scapix/jni/config.h>
 #include <scapix/jni/type_traits.h>
 #include <scapix/jni/object_traits.h>
