@@ -9,6 +9,7 @@
 
 #include <utility>
 #include <scapix/jni/ref.h>
+#include <scapix/jni/object.h>
 #include <scapix/jni/config.h>
 
 namespace scapix::jni {
