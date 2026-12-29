@@ -25,8 +25,7 @@ struct ref_identity_equal
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
-	bool operator()(ref<Y1> r1, ref<Y2> r2) const
+	bool operator()(ref<T> r1, ref<T> r2) const
 	{
 		return r1 == r2;
 	}
@@ -41,8 +40,7 @@ struct ref_identity_hash
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y>
-	std::size_t operator()(ref<Y> r) const
+	std::size_t operator()(ref<T> r) const
 	{
 		return object<"java/lang/System">::call_static_method<"identityHashCode", jint(object<>)>(r);
 	}
@@ -57,8 +55,7 @@ struct ref_value_equal
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
-	bool operator()(ref<Y1> r1, ref<Y2> r2) const
+	bool operator()(ref<T> r1, ref<T> r2) const
 	{
 		return object<"java/util/Objects">::call_static_method<"equals", jboolean(object<>, object<>)>(r1, r2);
 	}
@@ -73,11 +70,8 @@ struct ref_value_hash
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y>
-	std::size_t operator()(ref<Y> r) const
+	std::size_t operator()(ref<T> r) const
 	{
-		//return object<"java/util/Objects">::call_static_method<"hashCode", jint(object<>)>(r);
-
 		if (!r)
 			return 0;
 
@@ -93,8 +87,7 @@ struct ref_less
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
-	bool operator()(ref<Y1> r1, ref<Y2> r2) const
+	bool operator()(ref<T> r1, ref<T> r2) const
 	{
 		// null ref is less than non-null ref.
 

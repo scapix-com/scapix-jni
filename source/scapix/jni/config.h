@@ -35,7 +35,7 @@ Define as empty to disable.
 */
 
 #ifndef SCAPIX_JNI_TRIVIAL_ABI
-#if defined(__has_cpp_attribute) && __has_cpp_attribute(clang::trivial_abi)
+#if __has_cpp_attribute(clang::trivial_abi)
 #define SCAPIX_JNI_TRIVIAL_ABI [[clang::trivial_abi]]
 #else
 #define SCAPIX_JNI_TRIVIAL_ABI
@@ -62,9 +62,9 @@ Define as empty to disable.
 */
 
 #ifndef SCAPIX_JNI_LIFETIMEBOUND
-#if defined(__has_cpp_attribute) && __has_cpp_attribute(clang::lifetimebound)
+#if __has_cpp_attribute(clang::lifetimebound)
 #define SCAPIX_JNI_LIFETIMEBOUND [[clang::lifetimebound]]
-#elif defined(__has_cpp_attribute) && __has_cpp_attribute(msvc::lifetimebound)
+#elif __has_cpp_attribute(msvc::lifetimebound)
 #define SCAPIX_JNI_LIFETIMEBOUND [[msvc::lifetimebound]]
 #else
 #define SCAPIX_JNI_LIFETIMEBOUND
@@ -89,7 +89,7 @@ Define as empty to disable.
 */
 
 #ifndef SCAPIX_JNI_GSL_OWNER
-#if defined(__has_cpp_attribute) && __has_cpp_attribute(gsl::Owner)
+#if __has_cpp_attribute(gsl::Owner)
 #define SCAPIX_JNI_GSL_OWNER(T) [[gsl::Owner(T)]]
 #else
 #define SCAPIX_JNI_GSL_OWNER(T)
@@ -97,7 +97,7 @@ Define as empty to disable.
 #endif
 
 #ifndef SCAPIX_JNI_GSL_POINTER
-#if defined(__has_cpp_attribute) && __has_cpp_attribute(gsl::Pointer)
+#if __has_cpp_attribute(gsl::Pointer)
 #define SCAPIX_JNI_GSL_POINTER(T) [[gsl::Pointer(T)]]
 #else
 #define SCAPIX_JNI_GSL_POINTER(T)

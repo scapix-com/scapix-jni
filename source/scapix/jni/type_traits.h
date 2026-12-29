@@ -169,6 +169,7 @@ struct to_value<T>
 {
 	using param_type = T;
 	using return_type = T;
+	using native_type = T;
 };
 
 template <object_type T>
@@ -176,6 +177,7 @@ struct to_value<T>
 {
 	using param_type = ref<remove_erased_t<T>>;
 	using return_type = local_ref<remove_erased_t<T>>;
+	using native_type = jobject;
 };
 
 template <typename T>

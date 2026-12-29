@@ -64,22 +64,7 @@ Java -> C++    native_arg<J>(a)                local_ref<T>(h), in api::type<T>
 // native_t: object type -> jobject, primitive -> itself, void -> void.
 
 template <typename J>
-struct native_type;
-
-template <primitive_return_type J>
-struct native_type<J>
-{
-	using type = J;
-};
-
-template <object_type J>
-struct native_type<J>
-{
-	using type = jobject;
-};
-
-template <typename J>
-using native_t = typename native_type<J>::type;
+using native_t = typename to_value<J>::native_type;
 
 // Argument of native function: borrowed, JVM keeps ownership.
 

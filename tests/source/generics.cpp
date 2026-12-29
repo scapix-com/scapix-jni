@@ -219,9 +219,9 @@ static_assert(cv<array<unbounded>, O>);
 // upper_t, lower_t
 
 static_assert(std::is_same_v<upper_t<I>, I> && std::is_same_v<lower_t<I>, I>);
-static_assert(std::is_same_v<upper_t<extends<I>>, I> && std::is_same_v<lower_t<extends<I>>, extends<I>>);
+static_assert(std::is_same_v<upper_t<extends<I>>, I> && std::is_same_v<lower_t<extends<I>>, void>);
 static_assert(std::is_same_v<upper_t<super<I>>, O> && std::is_same_v<lower_t<super<I>>, I>);
-static_assert(std::is_same_v<upper_t<unbounded>, O> && std::is_same_v<lower_t<unbounded>, unbounded>);
+static_assert(std::is_same_v<upper_t<unbounded>, O> && std::is_same_v<lower_t<unbounded>, void>);
 static_assert(std::is_same_v<upper_t<List<extends<I>>>, List<extends<I>>>); // only wildcard itself
 static_assert(std::is_same_v<upper_t<extends<List<extends<I>>>>, List<extends<I>>>);
 static_assert(std::is_same_v<upper_t<extends<extends<I>>>, I> && std::is_same_v<lower_t<super<super<I>>>, I>);

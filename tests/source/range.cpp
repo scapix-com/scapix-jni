@@ -47,9 +47,9 @@ concept can_range = requires (R r) { jni::range(r); };
 
 } // namespace
 
-static_assert(std::ranges::input_range<jni::iterable_range<jni::string>>);
-static_assert(std::ranges::input_range<jni::iterator_range<jni::string>>);
-static_assert(std::is_same_v<std::ranges::range_reference_t<jni::iterable_range<jni::string>>, jni::ref<jni::string>>);
+static_assert(std::ranges::input_range<jni::object_range<jni::string>>);
+static_assert(std::ranges::input_range<jni::object_range<jni::string, jni::ref<jni::java_util_iterator>>>);
+static_assert(std::is_same_v<std::ranges::range_reference_t<jni::object_range<jni::string>>, jni::ref<jni::string>>);
 
 // Java type must be known statically.
 
@@ -60,14 +60,14 @@ static_assert(!can_range<jni::ref<jni::object<"java/util/ArrayList">>>);
 static_assert(!can_range<jni::ref<>>);
 static_assert(!can_range<jni::ref<jni::string>>);
 
-static_assert(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::iterable_range<jni::object<>>>);
-static_assert(std::is_same_v<decltype(jni::range<jni::string>(jni::ref<jni::java_util_iterator>())), jni::iterator_range<jni::string>>);
+static_assert(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::object_range<jni::object<>>>);
+static_assert(std::is_same_v<decltype(jni::range<jni::string>(jni::ref<jni::java_util_iterator>())), jni::object_range<jni::string, jni::ref<jni::java_util_iterator>>>);
 
 // Named owner is borrowed, moved (or temporary) owner is taken over.
 
-static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>&>())), jni::iterable_range<>>);
-static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>>())), jni::iterable_range<jni::object<>, jni::local_ref<jni::java_lang_iterable>>>);
-static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::global_ref<array_list>>())), jni::iterable_range<jni::object<>, jni::global_ref<jni::java_lang_iterable>>>);
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>&>())), jni::object_range<>>);
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>>())), jni::object_range<jni::object<>, jni::local_ref<jni::java_lang_iterable>>>);
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::global_ref<array_list>>())), jni::object_range<jni::object<>, jni::global_ref<jni::java_lang_iterable>>>);
 
 TEST_CASE("range: Iterable", "[range]")
 {
@@ -129,17 +129,17 @@ TEST_CASE("range: element type is the first type argument", "[range]")
 {
 	using namespace test_generics;
 
-	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::string>>())), jni::iterable_range<jni::string>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::extends<jni::string>>>())), jni::iterable_range<jni::string>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::super<jni::string>>>())), jni::iterable_range<>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::iterable_range<>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::string>>())), jni::object_range<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::extends<jni::string>>>())), jni::object_range<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::super<jni::string>>>())), jni::object_range<>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::object_range<>>);
 
 	using string_list = jni::parameterized<array_list, jni::string>;
 
 	auto list = jni::static_pointer_cast<string_list>(make_list({ "g" }));
 	auto r = jni::range(list);
 
-	static_assert(std::is_same_v<decltype(r), jni::iterable_range<jni::string>>);
+	static_assert(std::is_same_v<decltype(r), jni::object_range<jni::string>>);
 
 	CHECK(to_vector(r) == std::vector<std::string>{ "g" });
 }

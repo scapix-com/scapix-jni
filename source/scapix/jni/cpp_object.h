@@ -9,7 +9,6 @@
 
 #include <cassert>
 #include <memory>
-#include <tuple>
 #include <utility>
 #include <concepts>
 #include <scapix/core/fixed_string.h>
@@ -30,11 +29,7 @@ class cpp_object_of;
 // cpp_object_peer_base holds weak_ref<cpp_object> before cpp_object is complete.
 
 template<>
-struct object_traits<cpp_object>
-{
-	static constexpr fixed_string class_name = "com/scapix/CppObject";
-	using base_classes = std::tuple<object<>>;
-};
+struct object_traits<cpp_object> : object_traits<object<"com/scapix/CppObject">> {};
 
 class cpp_object_peer_base
 {

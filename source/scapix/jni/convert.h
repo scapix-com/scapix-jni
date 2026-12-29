@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
-#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -348,7 +347,7 @@ local_ref<container_class_t<Cpp>> new_container(const Cpp& c)
 	// Initial capacity to hold all elements without rehashing (default load factor 0.75).
 
 	if constexpr (requires { typename Cpp::hasher; })
-		return new_object<type, void(jint)>(static_cast<jint>((std::min<std::size_t>)((c.size() * 4 + 2) / 3, (std::numeric_limits<jint>::max)())));
+		return new_object<type, void(jint)>(to_jsize((c.size() * 4 + 2) / 3));
 	else
 		return new_object<type, void()>();
 }

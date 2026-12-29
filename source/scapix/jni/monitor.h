@@ -47,7 +47,8 @@ public:
 
 	monitor& operator = (monitor&& source) noexcept
 	{
-		monitor(std::move(source)).swap(*this);
+		monitor old(std::move(source));
+		std::swap(object_, old.object_);
 		return *this;
 	}
 
@@ -65,13 +66,7 @@ public:
 
 	void reset() noexcept
 	{
-		monitor().swap(*this);
-	}
-
-	void swap(monitor& source) noexcept
-	{
-		using std::swap;
-		swap(object_, source.object_);
+		*this = monitor();
 	}
 
 private:
@@ -87,12 +82,6 @@ monitor(ref<T>) -> monitor<ref<T>>;
 
 template <typename T, scope Scope>
 monitor(owned_ref<T, Scope>&&) -> monitor<owned_ref<T, Scope>>;
-
-template <ref_type Ref>
-inline void swap(monitor<Ref>& a, monitor<Ref>& b) noexcept
-{
-	a.swap(b);
-}
 
 } // namespace scapix::jni
 

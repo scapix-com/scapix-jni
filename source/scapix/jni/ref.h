@@ -110,14 +110,17 @@ struct arrow_proxy
 
 // Cpp is not something other ref constructors accept (ref, jobject, nullptr_t, etc.): avoids recursive constraint satisfaction.
 
+template <typename Cpp>
+concept cpp_value = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject>;
+
 template <typename J, typename Cpp>
-concept has_convert_jni = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject> && requires (Cpp&& cpp)
+concept has_convert_jni = cpp_value<Cpp> && requires (Cpp&& cpp)
 {
 	{ convert_t<J, Cpp>::jni(std::forward<Cpp>(cpp)) } -> std::convertible_to<local_ref<J>>;
 };
 
 template <typename J, typename Cpp>
-concept has_convert_cpp = !ref_type<std::remove_cvref_t<Cpp>> && !std::is_convertible_v<std::remove_cvref_t<Cpp>, jobject> && requires (const ref<J>& jni)
+concept has_convert_cpp = cpp_value<Cpp> && requires (const ref<J>& jni)
 {
 	{ convert_t<J, Cpp>::cpp(jni) } -> std::convertible_to<std::remove_cvref_t<Cpp>>;
 };
@@ -258,7 +261,7 @@ public:
 
 	owned_ref& operator = (owned_ref&& r) noexcept
 	{
-		owned_ref(std::move(r)).swap(*this);
+		reset(r.release().handle());
 		return *this;
 	}
 
@@ -286,7 +289,8 @@ public:
 
 	void reset(jobject h = nullptr) noexcept
 	{
-		owned_ref(h).swap(*this);
+		owned_ref old(release().handle());
+		static_cast<base&>(*this) = base(h);
 	}
 
 	// Give up ownership. Local reference is then owned by JNI local frame, which frees it
@@ -297,18 +301,7 @@ public:
 		return std::exchange(static_cast<base&>(*this), nullptr);
 	}
 
-	void swap(owned_ref& r) noexcept
-	{
-		std::swap(static_cast<base&>(*this), static_cast<base&>(r));
-	}
-
 };
-
-template <typename T, scope Scope>
-inline void swap(owned_ref<T, Scope>& a, owned_ref<T, Scope>& b) noexcept
-{
-	a.swap(b);
-}
 
 // weak_ref
 //

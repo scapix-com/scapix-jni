@@ -26,74 +26,34 @@ class Color;
 } // namespace test_generics
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::Iterable<E>>
-{
-	static constexpr fixed_string class_name = "java/lang/Iterable";
-	using base_classes = std::tuple<scapix::jni::object<>>;
-};
+struct scapix::java_api::object_traits<test_generics::Iterable<E>> : scapix::jni::object_traits<scapix::jni::object<"java/lang/Iterable">> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::Collection<E>>
-{
-	static constexpr fixed_string class_name = "java/util/Collection";
-	using base_classes = std::tuple<test_generics::Iterable<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::Collection<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/Collection", test_generics::Iterable<E>>> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::List<E>>
-{
-	static constexpr fixed_string class_name = "java/util/List";
-	using base_classes = std::tuple<test_generics::Collection<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::List<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/List", test_generics::Collection<E>>> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::ArrayList<E>>
-{
-	static constexpr fixed_string class_name = "java/util/ArrayList";
-	using base_classes = std::tuple<test_generics::List<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::ArrayList<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/ArrayList", test_generics::List<E>>> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::Set<E>>
-{
-	static constexpr fixed_string class_name = "java/util/Set";
-	using base_classes = std::tuple<test_generics::Collection<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::Set<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/Set", test_generics::Collection<E>>> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::TreeSet<E>>
-{
-	static constexpr fixed_string class_name = "java/util/TreeSet";
-	using base_classes = std::tuple<test_generics::Set<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::TreeSet<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/TreeSet", test_generics::Set<E>>> {};
 
 template <typename E>
-struct scapix::java_api::object_traits<test_generics::HashSet<E>>
-{
-	static constexpr fixed_string class_name = "java/util/HashSet";
-	using base_classes = std::tuple<test_generics::Set<E>>;
-};
+struct scapix::java_api::object_traits<test_generics::HashSet<E>> : scapix::jni::object_traits<scapix::jni::object<"java/util/HashSet", test_generics::Set<E>>> {};
 
 template <typename K, typename V>
-struct scapix::java_api::object_traits<test_generics::Map<K, V>>
-{
-	static constexpr fixed_string class_name = "java/util/Map";
-	using base_classes = std::tuple<scapix::jni::object<>>;
-};
+struct scapix::java_api::object_traits<test_generics::Map<K, V>> : scapix::jni::object_traits<scapix::jni::object<"java/util/Map">> {};
 
 template <typename K, typename V>
-struct scapix::java_api::object_traits<test_generics::TreeMap<K, V>>
-{
-	static constexpr fixed_string class_name = "java/util/TreeMap";
-	using base_classes = std::tuple<test_generics::Map<K, V>>;
-};
+struct scapix::java_api::object_traits<test_generics::TreeMap<K, V>> : scapix::jni::object_traits<scapix::jni::object<"java/util/TreeMap", test_generics::Map<K, V>>> {};
 
 template <typename K, typename V>
-struct scapix::java_api::object_traits<test_generics::HashMap<K, V>>
-{
-	static constexpr fixed_string class_name = "java/util/HashMap";
-	using base_classes = std::tuple<test_generics::Map<K, V>>;
-};
+struct scapix::java_api::object_traits<test_generics::HashMap<K, V>> : scapix::jni::object_traits<scapix::jni::object<"java/util/HashMap", test_generics::Map<K, V>>> {};
 
 // class Enum<E extends Enum<E>>
 
@@ -126,10 +86,6 @@ struct scapix::java_api::object_traits<test_generics::EnumSet<E>>
 // enum Color
 
 template <>
-struct scapix::java_api::object_traits<test_generics::Color>
-{
-	static constexpr fixed_string class_name = "test/Color";
-	using base_classes = std::tuple<test_generics::Enum<test_generics::Color>>;
-};
+struct scapix::java_api::object_traits<test_generics::Color> : scapix::jni::object_traits<scapix::jni::object<"test/Color", test_generics::Enum<test_generics::Color>>> {};
 
 #endif // SCAPIX_JNI_TESTS_TEST_GENERICS_H

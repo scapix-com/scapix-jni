@@ -82,11 +82,11 @@ namespace detail {
 // A           upper_t<A>  lower_t<A>
 //
 // T           T           T
-// extends<T>  T           extends<T> (only null converts to it)
+// extends<T>  T           void (only null converts to it)
 // super<T>    object<>    T
 
 template <typename A> struct argument_bounds { using upper = A; using lower = A; };
-template <typename T> struct argument_bounds<extends<T>> : argument_bounds<T> { using lower = extends<T>; };
+template <typename T> struct argument_bounds<extends<T>> : argument_bounds<T> { using lower = void; };
 template <typename T> struct argument_bounds<super<T>> : argument_bounds<T> { using upper = object<>; };
 
 template <typename A>
@@ -171,9 +171,6 @@ constexpr bool is_subclass<From, To> = contains_all<type_arguments_t<To>, type_a
 template <object_type From, object_type To>
 constexpr bool is_subclass<array<From>, array<To>> = converts<From, To>();
 
-template <typename From, typename T>
-constexpr bool is_subclass<From, extends<T>> = false;
-
 template <typename From, typename To>
 consteval bool converts()
 {
@@ -210,21 +207,15 @@ concept bounded_by = object_type<T> && ((detail::wildcard<T> || detail::wildcard
 namespace detail {
 
 template <typename T>
-consteval bool check_bounds();
-
-template <typename Args>
-constexpr bool check_arguments = false;
-
-template <typename ...Args>
-constexpr bool check_arguments<std::tuple<Args...>> = ((std::is_class_v<Args> && check_bounds<Args>()) && ...);
-
-template <typename T>
 consteval bool check_bounds()
 {
 	if constexpr (requires { object_traits<T>::bounds(); })
 		object_traits<T>::bounds();
 
-	return check_arguments<type_arguments_t<T>>;
+	return []<typename ...Args>(std::type_identity<std::tuple<Args...>>)
+	{
+		return ((std::is_class_v<Args> && check_bounds<Args>()) && ...);
+	}(std::type_identity<type_arguments_t<T>>());
 }
 
 } // namespace detail

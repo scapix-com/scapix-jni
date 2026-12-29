@@ -48,14 +48,6 @@ null Iterable or Iterator is an empty range.
 using java_lang_iterable = object<"java/lang/Iterable">;
 using java_util_iterator = object<"java/util/Iterator">;
 
-// Ref: ref (borrowed), local_ref or global_ref (owned).
-
-template <object_type E = object<>, ref_type Ref = ref<java_lang_iterable>>
-class iterable_range;
-
-template <object_type E = object<>, ref_type Ref = ref<java_util_iterator>>
-class iterator_range;
-
 template <object_type E = object<>>
 class range_iterator
 {
@@ -67,6 +59,12 @@ public:
 	using iterator_concept = std::input_iterator_tag;
 
 	range_iterator() = default;
+
+	explicit range_iterator(local_ref<java_util_iterator>&& i) : iterator(std::move(i))
+	{
+		if (iterator)
+			advance();
+	}
 
 	range_iterator(range_iterator&&) = default;
 	range_iterator& operator = (range_iterator&&) = default;
@@ -91,18 +89,6 @@ public:
 
 private:
 
-	template <object_type, ref_type>
-	friend class iterable_range;
-
-	template <object_type, ref_type>
-	friend class iterator_range;
-
-	explicit range_iterator(local_ref<java_util_iterator>&& i) : iterator(std::move(i))
-	{
-		if (iterator)
-			advance();
-	}
-
 	void advance()
 	{
 		if (iterator->call_method<"hasNext", jboolean()>())
@@ -116,44 +102,22 @@ private:
 
 };
 
-// Range over java.lang.Iterable: each begin() creates new Java iterator.
+// Ref: ref (borrowed), local_ref or global_ref (owned).
+// java.lang.Iterable: each begin() creates new Java iterator. java.util.Iterator: single pass, begin() may only be called once.
 
-template <object_type E, ref_type Ref>
-class iterable_range
+template <object_type E = object<>, ref_type Ref = ref<java_lang_iterable>>
+class object_range
 {
 public:
 
-	using iterator = range_iterator<E>;
+	explicit object_range(Ref source) : source(std::move(source)) {}
 
-	explicit iterable_range(Ref iterable) : iterable(std::move(iterable)) {}
-
-	iterator begin() const
+	range_iterator<E> begin() const
 	{
-		return iterator(iterable ? iterable->template call_method<"iterator", java_util_iterator()>() : nullptr);
-	}
-
-	std::default_sentinel_t end() const noexcept { return {}; }
-
-private:
-
-	Ref iterable;
-
-};
-
-// Range over java.util.Iterator: single pass, begin() may only be called once.
-
-template <object_type E, ref_type Ref>
-class iterator_range
-{
-public:
-
-	using iterator = range_iterator<E>;
-
-	explicit iterator_range(Ref iterator) : source(std::move(iterator)) {}
-
-	iterator begin()
-	{
-		return iterator(source.new_local());
+		if constexpr (std::is_same_v<java_t<Ref>, java_util_iterator>)
+			return range_iterator<E>(source.new_local());
+		else
+			return range_iterator<E>(source ? source->template call_method<"iterator", java_util_iterator()>() : nullptr);
 	}
 
 	std::default_sentinel_t end() const noexcept { return {}; }
@@ -181,19 +145,12 @@ concept ref_to = ref_type<std::remove_cvref_t<R>> && object_convertible_to<typen
 // r is taken over when moved (temporary), otherwise borrowed.
 // If object is both Iterable and Iterator, it is iterated as Iterable.
 
-template <typename E = void, detail::ref_to<java_lang_iterable> R>
+template <typename E = void, typename R>
+	requires detail::ref_to<R, java_lang_iterable> || detail::ref_to<R, java_util_iterator>
 auto range(R&& r)
 {
-	auto iterable = static_pointer_cast<java_lang_iterable>(std::forward<R>(r));
-	return iterable_range<detail::range_element_t<E, R>, decltype(iterable)>(std::move(iterable));
-}
-
-template <typename E = void, detail::ref_to<java_util_iterator> R>
-	requires (!detail::ref_to<R, java_lang_iterable>)
-auto range(R&& r)
-{
-	auto iterator = static_pointer_cast<java_util_iterator>(std::forward<R>(r));
-	return iterator_range<detail::range_element_t<E, R>, decltype(iterator)>(std::move(iterator));
+	auto source = static_pointer_cast<std::conditional_t<detail::ref_to<R, java_lang_iterable>, java_lang_iterable, java_util_iterator>>(std::forward<R>(r));
+	return object_range<detail::range_element_t<E, R>, decltype(source)>(std::move(source));
 }
 
 } // namespace scapix::jni

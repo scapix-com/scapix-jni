@@ -328,7 +328,7 @@ TEST_CASE("ref, local_ref, global_ref", "[ref]")
 	SECTION("reset, swap")
 	{
 		local_string other;
-		swap(local, other);
+		std::swap(local, other);
 		CHECK_FALSE(local);
 		CHECK(other);
 
@@ -403,7 +403,7 @@ TEST_CASE("ref of class with several base classes", "[ref]")
 
 	SECTION("release, swap, move to base class")
 	{
-		swap(local, other);
+		std::swap(local, other);
 		CHECK(other.handle() == handle);
 		CHECK(jni::ref<char_sequence>(other).handle() == handle);
 
