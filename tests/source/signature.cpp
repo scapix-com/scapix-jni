@@ -69,7 +69,7 @@ static_assert(jni::init_method_type<void(jni::string)>);
 static_assert(!jni::init_method_type<void(jni::ref<jni::string>)>);
 static_assert(!jni::init_method_type<jint()>);
 
-// Java type <-> JNI value type: arguments are ref, results are local_ref.
+// Java type <-> JNI value type: arguments are borrowed, results are owned.
 
 template <typename Java, typename Param, typename Return>
 constexpr bool same_value_type =

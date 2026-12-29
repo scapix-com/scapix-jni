@@ -23,19 +23,21 @@ public:
 
 	// e must not be null.
 
-	explicit java_exception(ref<jni::throwable> e) : error(detail::describe(e)), throwable_(std::make_shared<const global_ref<jni::throwable>>(e)) {}
+	explicit java_exception(ref<jni::throwable> e) : error(detail::describe(e)), throwable_(std::make_shared<const global_ref<jni::throwable>>(e.new_global())) {}
 
 	// No move: moved-from throwable_ would be null.
 
 	java_exception(const java_exception&) = default;
 	java_exception& operator =(const java_exception&) = default;
 
+	// Borrowed from this exception (shared by its copies).
+
 	ref<jni::throwable> throwable() const noexcept
 	{
 		return *throwable_;
 	}
 
-	// Java exception as T, or null if it is not T.
+	// Java exception as T, or null if it is not T. Borrowed, like throwable().
 
 	template <object_convertible_to<jni::throwable> T>
 	ref<T> instance_of() const

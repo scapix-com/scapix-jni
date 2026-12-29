@@ -124,6 +124,7 @@ static_assert(jni::object_convertible_to<jni::raw_object<Integer>, jni::object<"
 static_assert(jni::object_convertible_to<jni::raw_object<Integer>, jni::object<>>);
 static_assert(std::is_same_v<decltype(jni::new_object<Integer, void(jint)>(1)), jni::local_ref<Integer>>);
 static_assert(std::is_same_v<decltype(jni::raw(std::declval<const jni::ref<Integer>&>())), jni::ref<jni::raw_object<Integer>>>);
+static_assert(std::is_same_v<decltype(jni::raw(std::declval<const jni::local_ref<Integer>&>())), jni::ref<jni::raw_object<Integer>>>);
 static_assert(std::is_same_v<decltype(jni::raw(std::declval<jni::local_ref<Integer>>())), jni::local_ref<jni::raw_object<Integer>>>);
 
 } // namespace test_object_base
@@ -159,7 +160,7 @@ TEST_CASE("object_base", "[object_base]")
 		CHECK(list->get(0)->intValue() == 5);
 		CHECK(ArrayList<Integer>::new_object()->size() == 0);
 
-		auto a = list->toArray<Integer>(jni::array<Integer>::new_array(0)); // T is not deduced: argument is local_ref, not ref
+		auto a = list->toArray(jni::array<Integer>::new_array(0));
 		REQUIRE(a->size() == 1);
 		CHECK(a[0]->intValue() == 5);
 	}

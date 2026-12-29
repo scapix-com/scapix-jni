@@ -27,7 +27,7 @@ class cpp_object;
 template <fixed_string ClassName, typename T>
 class cpp_object_of;
 
-// cpp_object_peer_base holds ref<cpp_object> before cpp_object is complete.
+// cpp_object_peer_base holds weak_ref<cpp_object> before cpp_object is complete.
 
 template<>
 struct object_traits<cpp_object>
@@ -66,7 +66,7 @@ private:
 	template <fixed_string ClassName, typename T>
 	local_ref<cpp_object_of<ClassName, T>> java_object(std::shared_ptr<T> shared_this)
 	{
-		local_ref<cpp_object_of<ClassName, T>> local(static_pointer_cast<cpp_object_of<ClassName, T>>(wrapper));
+		auto local = static_pointer_cast<cpp_object_of<ClassName, T>>(wrapper.lock());
 
 		if (!local)
 		{
@@ -129,7 +129,7 @@ inline void cpp_object_peer_base::attach(ref<cpp_object> obj, std::shared_ptr<cp
 	obj->call_method<"attach", void(jlong)>(reinterpret_cast<jlong>(p.get()));
 	p.release();
 
-	wrapper = std::move(obj);
+	wrapper = obj.new_weak();
 }
 
 // Java class ClassName (derived from com.scapix.CppObject) with C++ peer T.
@@ -157,7 +157,7 @@ public:
 	{
 		std::shared_ptr<cpp_object_peer_base> obj = std::make_shared<T>(std::forward<Args>(args)...);
 		cpp_object_peer_base* ptr = obj.get();
-		ptr->attach(std::move(thiz), std::move(obj));
+		ptr->attach(thiz, std::move(obj));
 	}
 
 	T* peer() const { return static_cast<T*>(base::peer()); }

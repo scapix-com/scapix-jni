@@ -35,9 +35,11 @@ declare base class, or use static_pointer_cast<java_lang_iterable>().
 Element type E defaults to the first type parameter of parameterized<T, E, ...>, otherwise object<>.
 Elements are cast to E without a check (Java generics are erased).
 
-Dereferencing the iterator returns a non-owning ref<E>, valid until the iterator is incremented:
-copy it to local_ref<E> or global_ref<E> to keep it longer.
+Dereferencing the iterator returns ref<E>, valid until the iterator is incremented:
+use its new_local() or new_global() to keep the element longer.
 Only one local reference to an element is alive at a time, regardless of collection size.
+
+Range owns Iterable or Iterator when it is moved to jni::range() (or temporary), otherwise borrows it.
 
 null Iterable or Iterator is an empty range.
 
@@ -46,10 +48,12 @@ null Iterable or Iterator is an empty range.
 using java_lang_iterable = object<"java/lang/Iterable">;
 using java_util_iterator = object<"java/util/Iterator">;
 
-template <object_type E = object<>>
+// Ref: ref (borrowed), local_ref or global_ref (owned).
+
+template <object_type E = object<>, ref_type Ref = ref<java_lang_iterable>>
 class iterable_range;
 
-template <object_type E = object<>>
+template <object_type E = object<>, ref_type Ref = ref<java_util_iterator>>
 class iterator_range;
 
 template <object_type E = object<>>
@@ -87,8 +91,11 @@ public:
 
 private:
 
-	friend class iterable_range<E>;
-	friend class iterator_range<E>;
+	template <object_type, ref_type>
+	friend class iterable_range;
+
+	template <object_type, ref_type>
+	friend class iterator_range;
 
 	explicit range_iterator(local_ref<java_util_iterator>&& i) : iterator(std::move(i))
 	{
@@ -111,68 +118,68 @@ private:
 
 // Range over java.lang.Iterable: each begin() creates new Java iterator.
 
-template <object_type E>
+template <object_type E, ref_type Ref>
 class iterable_range
 {
 public:
 
 	using iterator = range_iterator<E>;
 
-	explicit iterable_range(ref<java_lang_iterable> iterable) : iterable(std::move(iterable)) {}
+	explicit iterable_range(Ref iterable) : iterable(std::move(iterable)) {}
 
 	iterator begin() const
 	{
-		return iterator(iterable ? iterable->call_method<"iterator", java_util_iterator()>() : nullptr);
+		return iterator(iterable ? iterable->template call_method<"iterator", java_util_iterator()>() : nullptr);
 	}
 
 	std::default_sentinel_t end() const noexcept { return {}; }
 
 private:
 
-	ref<java_lang_iterable> iterable;
+	Ref iterable;
 
 };
 
 // Range over java.util.Iterator: single pass, begin() may only be called once.
 
-template <object_type E>
+template <object_type E, ref_type Ref>
 class iterator_range
 {
 public:
 
 	using iterator = range_iterator<E>;
 
-	explicit iterator_range(ref<java_util_iterator> iterator) : source(std::move(iterator)) {}
+	explicit iterator_range(Ref iterator) : source(std::move(iterator)) {}
 
 	iterator begin()
 	{
-		return iterator(local_ref<java_util_iterator>(std::move(source)));
+		return iterator(source.new_local());
 	}
 
 	std::default_sentinel_t end() const noexcept { return {}; }
 
 private:
 
-	ref<java_util_iterator> source;
+	Ref source;
 
 };
 
 namespace detail {
 
-template <typename R>
+template <typename J>
 struct range_element
 {
 	using type = object<>;
 };
 
-template <typename T, typename E, typename ...Params, scope Scope>
-struct range_element<ref<parameterized<T, E, Params...>, Scope>>
+template <typename T, typename E, typename ...Params>
+struct range_element<parameterized<T, E, Params...>>
 {
 	using type = E;
 };
 
 template <typename E, typename R>
-using range_element_t = std::conditional_t<std::is_void_v<E>, typename range_element<std::remove_cvref_t<R>>::type, E>;
+using range_element_t = std::conditional_t<std::is_void_v<E>, typename range_element<java_t<std::remove_cvref_t<R>>>::type, E>;
 
 template <typename R, typename J>
 concept ref_to = ref_type<std::remove_cvref_t<R>> && object_convertible_to<typename std::remove_cvref_t<R>::element_type, J>;
@@ -180,20 +187,22 @@ concept ref_to = ref_type<std::remove_cvref_t<R>> && object_convertible_to<typen
 } // namespace detail
 
 // E = void: deduce element type, see above.
-// r is taken over when moved (temporary), otherwise referenced.
+// r is taken over when moved (temporary), otherwise borrowed.
 // If object is both Iterable and Iterator, it is iterated as Iterable.
 
 template <typename E = void, detail::ref_to<java_lang_iterable> R>
-iterable_range<detail::range_element_t<E, R>> range(R&& r)
+auto range(R&& r)
 {
-	return iterable_range<detail::range_element_t<E, R>>(static_pointer_cast<java_lang_iterable>(std::forward<R>(r)));
+	auto iterable = static_pointer_cast<java_lang_iterable>(std::forward<R>(r));
+	return iterable_range<detail::range_element_t<E, R>, decltype(iterable)>(std::move(iterable));
 }
 
 template <typename E = void, detail::ref_to<java_util_iterator> R>
 	requires (!detail::ref_to<R, java_lang_iterable>)
-iterator_range<detail::range_element_t<E, R>> range(R&& r)
+auto range(R&& r)
 {
-	return iterator_range<detail::range_element_t<E, R>>(static_pointer_cast<java_util_iterator>(std::forward<R>(r)));
+	auto iterator = static_pointer_cast<java_util_iterator>(std::forward<R>(r));
+	return iterator_range<detail::range_element_t<E, R>, decltype(iterator)>(std::move(iterator));
 }
 
 } // namespace scapix::jni

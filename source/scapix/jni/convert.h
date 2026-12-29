@@ -170,7 +170,7 @@ struct convert_string_like
 	static std::basic_string<Char> cpp(ref<string> obj)
 		requires (!std::same_as<Cpp, std::basic_string_view<Char>>)
 	{
-		return Converter::cpp(std::move(obj));
+		return Converter::cpp(obj);
 	}
 
 	static local_ref<string> jni(const Cpp& value)

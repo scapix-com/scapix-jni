@@ -17,7 +17,8 @@ namespace scapix::jni {
 // RAII wrapper for PushLocalFrame()/PopLocalFrame().
 //
 // Local references created while the frame is active are freed when the frame is popped,
-// so owning references to them (local_ref) must be destroyed or released before that.
+// so local_ref owning them must be destroyed or released before that.
+// ref returned by local_ref::release() is valid until then.
 // To keep one object alive past the frame, move its local_ref to pop().
 //
 // JNI local frames form a stack: PopLocalFrame() always pops the topmost frame.
@@ -62,9 +63,9 @@ public:
 	local_ref<T> pop(local_ref<T>&& result) noexcept
 	{
 		if (std::exchange(active, false))
-			return local_ref<T>(detail::env()->PopLocalFrame(result.release()));
+			return local_ref<T>(detail::env()->PopLocalFrame(result.release().handle()));
 
-		return result;
+		return std::move(result);
 	}
 
 private:

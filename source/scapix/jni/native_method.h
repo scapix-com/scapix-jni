@@ -18,6 +18,7 @@
 #include <scapix/jni/convert.h>
 #include <scapix/jni/signature.h>
 #include <scapix/jni/detail/exception.h>
+#include <scapix/jni/detail/api/call.h>
 #include <scapix/jni/class.h>
 
 namespace scapix::jni {
@@ -49,12 +50,13 @@ namespace detail {
 /*
 
 Java types J (T, primitives) in signatures of native functions called by the JVM, passed as native_t<J>.
-JNI value type ref<T> can't be used there: it also holds its scope, so it is not layout compatible with jobject.
+JNI value type ref<T> can't be used there: class type can be passed or returned differently than jobject
+(for example, Microsoft ABI returns it in memory).
 
 Arguments are borrowed, results are owned (as local references), in both directions:
 
                argument                        result
-C++ -> Java    api::call_arg(j)                native_result(std::move(j))
+C++ -> Java    api::call_arg(j)                api::call_arg(native_result(std::move(j)))
 Java -> C++    native_arg<J>(a)                local_ref<T>(h), in api::type<T>
 
 */
@@ -87,34 +89,38 @@ param_t<J> native_arg(native_t<J> a) noexcept
 	return param_t<J>(a);
 }
 
-// Result of native function: ownership passes to JVM, as local reference.
+// Result of native method: borrowed reference, or local reference owned by the JNI local frame,
+// which is freed by the JVM when the native method returns.
+//
+// Can only be called by a native method: otherwise there is no frame to free the reference.
 
-template <primitive J>
-J native_result(J v) noexcept
+template <param_type T>
+T native_result(T v) noexcept
 {
 	return v;
 }
 
-template <typename T, scope Scope>
-jobject native_result(ref<T, Scope>&& r) noexcept
+template <typename T>
+ref<T> native_result(local_ref<T>&& r) noexcept
 {
-	// Global or weak reference stays with r, which deletes it: JVM gets new local reference.
-
-	if (r.get_scope() == scope::global || r.get_scope() == scope::weak)
-		return local_ref<>(r).release();
-
-	// Local reference is deleted by JVM. Non-owning (scope::generic) reference is not ours to delete.
-
 	return r.release();
 }
 
-// Result of native method, before native_result(): ref<T> (not owning, or owning a reference of any scope), primitive, void.
+// Global reference is deleted by r: JVM gets new local reference.
+
+template <typename T>
+ref<T> native_result(global_ref<T>&& r)
+{
+	return r.new_local().release();
+}
+
+// Type of native_result() for Java type J: ref<T>, primitive, void.
 
 template <java_return_type J>
 using native_result_t = typename to_value<J>::param_type;
 
 // Arguments: native type -> JNI value type (native_arg) -> C++ type (convert_cpp), in f.
-// Result: C++ type -> JNI value type (convert_jni) -> native type (native_result).
+// Result: C++ type -> JNI value type (convert_jni, native_result) -> native type (call_arg).
 
 template <typename JavaR, typename F>
 native_t<JavaR> invoke_native(JNIEnv* env, F&& f)
@@ -126,7 +132,7 @@ native_t<JavaR> invoke_native(JNIEnv* env, F&& f)
 		if constexpr (std::is_void_v<JavaR>)
 			std::forward<F>(f)();
 		else
-			return detail::native_result(convert_jni<JavaR>(std::forward<F>(f)()));
+			return api::call_arg(detail::native_result(convert_jni<JavaR>(std::forward<F>(f)())));
 	}
 	catch (...)
 	{

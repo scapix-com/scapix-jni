@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <scapix/jni/java_exception.h>
 #include <scapix/jni/native_method.h>
 #include <scapix/jni/local_frame.h>
@@ -79,8 +80,8 @@ TEST_CASE("function: Java -> C++ -> Java unwraps Java object", "[function]")
 
 	auto j2 = jni::convert_jni<int_function>(f);
 
+	STATIC_CHECK(std::is_same_v<decltype(j2), jni::local_ref<int_function>>);
 	CHECK(j2 == j);
-	CHECK(j2.get_scope() == jni::scope::local);
 }
 
 TEST_CASE("function: different C++ signature is wrapped", "[function]")
@@ -157,7 +158,7 @@ TEST_CASE("function: reference argument is passed as is, not converted", "[funct
 	// Global: -Xcheck:jni rejects a local reference created outside the native method using it
 	// ("Bad global or local ref passed to JNI"; JDK before 21.0.3 crashes instead: JDK-8318737).
 
-	jni::global_ref<jni::string> s = jni::string::new_string_utf("text");
+	auto s = jni::string::new_string_utf("text").new_global();
 
 	std::function<jboolean(jni::ref<jni::string>)> same = [&](jni::ref<jni::string> a) -> jboolean { return a == s; };
 	auto j = jni::convert_jni<string_predicate>(same);

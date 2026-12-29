@@ -97,46 +97,58 @@ TEST_CASE("convert_jni returns requested type", "[convert]")
 	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jint>(1)), jint>);
 }
 
-TEST_CASE("convert ref to ref: same reference, not converted", "[convert]")
+TEST_CASE("convert reference to reference: same reference, not converted", "[convert]")
 {
-	jni::ref<jni::string> s = jni::string::new_string_utf("text");
+	using jni::string;
 
-	CHECK(jni::convert_cpp<jni::ref<jni::string>>(s) == s);
-	CHECK(jni::convert_cpp<jni::ref<>>(s) == s);
-	CHECK(jni::convert_cpp<jni::local_ref<jni::string>>(s) == s);
-
-	CHECK(jni::convert_jni<jni::string>(s) == s);
-	CHECK(jni::convert_jni<jni::object<>>(s) == s);
-	CHECK(jni::convert_jni<jni::string>(jni::global_ref<jni::string>(s)) == s);
-	CHECK(jni::convert_jni<jni::erased<jni::string>>(s) == s);
-
-	// Named: not owning. Moved: the same scope.
-
-	jni::local_ref<jni::string> l = s;
+	auto l = string::new_string_utf("text");
+	const jni::ref<string> s = l;
 	const jstring h = l.handle();
 
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(l)), jni::ref<>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(std::move(l))), jni::local_ref<>>);
-	STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::string>(std::declval<jni::global_ref<jni::string>>())), jni::global_ref<jni::string>>);
+	SECTION("borrowed")
+	{
+		CHECK(jni::convert_cpp<jni::ref<string>>(s).handle() == h);
+		CHECK(jni::convert_cpp<jni::ref<>>(s).handle() == h);
+		CHECK(jni::convert_cpp<jni::ref<string>>(l).handle() == h);
 
-	CHECK(jni::convert_jni<jni::object<>>(l).get_scope() == jni::scope::generic);
-	CHECK(jni::convert_jni<jni::object<>>(l).handle() == h);
+		CHECK(jni::convert_jni<string>(s).handle() == h);
+		CHECK(jni::convert_jni<jni::object<>>(s).handle() == h);
+		CHECK(jni::convert_jni<jni::erased<string>>(s).handle() == h);
+		CHECK(jni::convert_jni<string>(l).handle() == h);
 
-	auto o = jni::convert_jni<jni::object<>>(std::move(l));
-	CHECK_FALSE(l);
-	CHECK(o.handle() == h);
+		STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(s)), jni::ref<>>);
+		STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::object<>>(l)), jni::ref<>>);
+		STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<jni::erased<string>>(s)), jni::ref<string>>);
+	}
+
+	SECTION("moved")
+	{
+		auto o = jni::convert_jni<jni::object<>>(std::move(l));
+		STATIC_CHECK(std::is_same_v<decltype(o), jni::local_ref<>>);
+		CHECK_FALSE(l);
+		CHECK(o.handle() == h);
+
+		auto o2 = jni::convert_cpp<jni::local_ref<>>(std::move(o));
+		CHECK_FALSE(o);
+		CHECK(o2.handle() == h);
+
+		STATIC_CHECK(std::is_same_v<decltype(jni::convert_jni<string>(std::declval<jni::global_ref<string>>())), jni::global_ref<string>>);
+	}
 }
 
-TEST_CASE("convert_cpp accepts ref of any scope", "[convert]")
+TEST_CASE("convert_cpp accepts ref, local_ref and global_ref", "[convert]")
 {
-	const jni::local_ref<jni::string> l = jni::string::new_string_utf("text");
-	const jni::global_ref<jni::string> g = l;
+	using integer = jni::object<"java/lang/Integer">;
 
+	const auto l = jni::string::new_string_utf("text");
+	const auto g = l.new_global();
+
+	CHECK(jni::convert_cpp<std::string>(jni::ref(l)) == "text");
 	CHECK(jni::convert_cpp<std::string>(l) == "text");
 	CHECK(jni::convert_cpp<std::string>(g) == "text");
-	CHECK(jni::convert_cpp<std::string>(jni::local_ref<jni::string>(l)) == "text");
+	CHECK(jni::convert_cpp<std::string>(l.new_local()) == "text");
 	CHECK(jni::convert_cpp<std::string>(jni::local_ref<jni::string>()).empty());
-	CHECK(jni::convert_cpp<int>(jni::local_ref<jni::object<"java/lang/Integer">>(jni::convert_jni<jni::object<"java/lang/Integer">>(5))) == 5);
+	CHECK(jni::convert_cpp<int>(jni::convert_jni<integer>(5)) == 5);
 }
 
 // Struct fields are declared with Java types.
@@ -227,7 +239,7 @@ TEST_CASE("convert collections: any type of the same Java class", "[convert]")
 	{
 		using map = jni::parameterized<jni::object<"java/util/HashMap">, jni::string, jni::string>;
 		const std::unordered_map<std::string, std::string> m{ { "k1", "v1" }, { "k2", "v2" } };
-		jni::ref<map> j = m;
+		auto j = jni::convert_jni<map>(m);
 		std::unordered_map<std::string, std::string> r = j;
 		CHECK(r == m);
 	}
@@ -236,7 +248,7 @@ TEST_CASE("convert collections: any type of the same Java class", "[convert]")
 	{
 		using set = jni::parameterized<jni::object<"java/util/TreeSet">, jni::string>;
 		const std::set<std::string> s{ "b", "a" };
-		jni::ref<set> j = s;
+		auto j = jni::convert_jni<set>(s);
 		std::set<std::string> r = j;
 		CHECK(r == s);
 	}
@@ -245,7 +257,7 @@ TEST_CASE("convert collections: any type of the same Java class", "[convert]")
 	{
 		using map = jni::parameterized<jni::object<"java/util/Map">, jni::string, jni::object<"java/lang/Integer">>;
 		const std::map<std::string, int> m{ { "one", 1 } };
-		jni::ref<map> j = m;
+		auto j = jni::convert_jni<map>(m);
 		std::map<std::string, int> r = j;
 		CHECK(r == m);
 	}
@@ -260,12 +272,12 @@ TEST_CASE("convert collections: interfaces", "[convert]")
 		using map = jni::parameterized<jni::java_util_map, jni::string, integer>;
 
 		const std::map<std::string, int> m{ { "one", 1 }, { "two", 2 } };
-		jni::ref<map> j = m;
+		auto j = jni::convert_jni<map>(m);
 		CHECK(j->is_instance_of<jni::java_util_treemap>());
 		CHECK(std::map<std::string, int>(j) == m);
 
 		const std::unordered_map<std::string, int> um{ { "one", 1 }, { "two", 2 } };
-		jni::ref<map> uj = um;
+		auto uj = jni::convert_jni<map>(um);
 		CHECK(uj->is_instance_of<jni::java_util_hashmap>());
 		CHECK(std::unordered_map<std::string, int>(uj) == um);
 
@@ -280,12 +292,12 @@ TEST_CASE("convert collections: interfaces", "[convert]")
 		using set = jni::parameterized<jni::java_util_set, integer>;
 
 		const std::set<int> s{ 3, 1, 2 };
-		jni::ref<set> j = s;
+		auto j = jni::convert_jni<set>(s);
 		CHECK(j->is_instance_of<jni::java_util_treeset>());
 		CHECK(std::set<int>(j) == s);
 
 		const std::unordered_set<int> us{ 3, 1, 2 };
-		jni::ref<set> uj = us;
+		auto uj = jni::convert_jni<set>(us);
 		CHECK(uj->is_instance_of<jni::java_util_hashset>());
 		CHECK(std::unordered_set<int>(uj) == us);
 
@@ -308,11 +320,11 @@ TEST_CASE("convert collections: empty, null and many elements", "[convert]")
 
 	SECTION("empty")
 	{
-		jni::ref<map> m = std::unordered_map<int, std::string>();
+		auto m = jni::convert_jni<map>(std::unordered_map<int, std::string>());
 		REQUIRE(m);
 		CHECK(std::unordered_map<int, std::string>(m).empty());
 
-		jni::ref<set> s = std::set<int>();
+		auto s = jni::convert_jni<set>(std::set<int>());
 		REQUIRE(s);
 		CHECK(std::set<int>(s).empty());
 	}
@@ -325,7 +337,7 @@ TEST_CASE("convert collections: empty, null and many elements", "[convert]")
 
 	SECTION("null value converts to default value")
 	{
-		jni::ref<map> m = std::unordered_map<int, std::string>();
+		auto m = jni::convert_jni<map>(std::unordered_map<int, std::string>());
 		jni::ref<jni::java_util_map>(m)->call_method<"put", jni::object<>(jni::object<>, jni::object<>)>(jni::ref<integer>(1), nullptr);
 		CHECK((std::unordered_map<int, std::string>(m) == std::unordered_map<int, std::string>{ { 1, "" } }));
 	}
@@ -346,38 +358,33 @@ TEST_CASE("convert collections: empty, null and many elements", "[convert]")
 	}
 }
 
-TEST_CASE("convert collections: ref elements own their references", "[convert]")
+TEST_CASE("convert collections: reference elements are local_ref", "[convert]")
 {
-	using jni::scope;
-	using ref = jni::ref<jni::string>;
+	// Each element owns its reference. Containers of ref do not compile: elements would dangle.
 
-	// REQUIRE: using a dangling reference aborts JVM (-Xcheck:jni).
+	using ref = jni::local_ref<jni::string>;
 
 	SECTION("std::vector")
 	{
-		jni::ref<jni::array<jni::string>> j = std::vector<std::string>{ "a" };
+		auto j = jni::convert_jni<jni::array<jni::string>>(std::vector<std::string>{ "a" });
 		auto v = jni::convert_cpp<std::vector<ref>>(j);
 		REQUIRE(v.size() == 1);
-		REQUIRE(v[0].get_scope() == scope::local);
 		CHECK(std::string(v[0]) == "a");
 	}
 
 	SECTION("std::unordered_set")
 	{
-		jni::ref<jni::parameterized<jni::java_util_set, jni::string>> j = std::unordered_set<std::string>{ "a" };
+		auto j = jni::convert_jni<jni::parameterized<jni::java_util_set, jni::string>>(std::unordered_set<std::string>{ "a" });
 		auto s = jni::convert_cpp<std::unordered_set<ref>>(j);
 		REQUIRE(s.size() == 1);
-		REQUIRE(s.begin()->get_scope() == scope::local);
 		CHECK(std::string(*s.begin()) == "a");
 	}
 
 	SECTION("std::unordered_map")
 	{
-		jni::ref<jni::parameterized<jni::java_util_map, jni::string, jni::string>> j = std::unordered_map<std::string, std::string>{ { "k", "v" } };
+		auto j = jni::convert_jni<jni::parameterized<jni::java_util_map, jni::string, jni::string>>(std::unordered_map<std::string, std::string>{ { "k", "v" } });
 		auto m = jni::convert_cpp<std::unordered_map<ref, ref>>(j);
 		REQUIRE(m.size() == 1);
-		REQUIRE(m.begin()->first.get_scope() == scope::local);
-		REQUIRE(m.begin()->second.get_scope() == scope::local);
 		CHECK(std::string(m.begin()->first) == "k");
 		CHECK(std::string(m.begin()->second) == "v");
 	}
@@ -388,7 +395,7 @@ TEST_CASE("convert std::vector: only elements of the same size and kind", "[conv
 	enum class color : std::int32_t { red = 1, green = 2 };
 
 	const std::vector<color> v{ color::green, color::red };
-	jni::ref<jni::array<jint>> j = v;
+	auto j = jni::convert_jni<jni::array<jint>>(v);
 	CHECK(std::vector<int>(j) == std::vector<int>{ 2, 1 });
 	CHECK(std::vector<color>(j) == v);
 

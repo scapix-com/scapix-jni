@@ -125,6 +125,42 @@ struct remove_erased<array<T>>
 
 namespace detail {
 
+// supertypes
+//
+// class  ->  base classes
+// array  ->  arrays are covariant: array<Integer> -> array<Number> -> array<Object> -> Object
+
+template <typename T>
+struct supertypes
+{
+	using type = base_classes_t<T>;
+};
+
+template <typename T>
+using supertypes_t = typename supertypes<T>::type;
+
+template <typename Bases>
+struct array_supertypes;
+
+template <typename ...B>
+struct array_supertypes<std::tuple<B...>>
+{
+	using type = std::tuple<array<B>...>;
+};
+
+template <object_type T>
+struct supertypes<array<T>> : array_supertypes<supertypes_t<T>> {};
+
+template <object_type T>
+	requires (class_name_v<T> == fixed_string("java/lang/Object"))
+struct supertypes<array<T>>
+{
+	using type = std::tuple<T>;
+};
+
+// By class name: ref of the same Java class is convertible regardless of C++ type
+// (see same_class_as), including type arguments of generic classes.
+
 template <object_type From, object_type To>
 struct is_convertible
 {
@@ -133,14 +169,8 @@ struct is_convertible
 
 	static constexpr bool value =
 		class_name_v<From> == class_name_v<To> ||
-		meta::any_of_v<base_classes_t<From>, is_base_convertible>
+		meta::any_of_v<supertypes_t<From>, is_base_convertible>
 	;
-};
-
-template <object_array From, object_array To>
-struct is_convertible<From, To>
-{
-	static constexpr bool value = is_convertible<typename From::value_type::element_type, typename To::value_type::element_type>::value;
 };
 
 } // namespace detail
@@ -154,24 +184,24 @@ concept object_convertible_to = object_type<From> && object_type<To> && detail::
 template <typename T1, typename T2>
 concept same_class_as = object_type<T1> && object_type<T2> && class_name_v<T1> == class_name_v<T2>;
 
-// param_type
-// JNI value type (C++ type holding a value of Java type): ref<T>, primitive.
+// JNI value types: C++ types holding a value of Java type.
+//
+// param_type: borrowed argument: ref<T>, primitive.
+// return_type: result, borrowed or owned: ref<T>, local_ref<T>, global_ref<T>, primitive, void.
 
 template <typename T>
-concept param_type = ref_type<T> || primitive<T>;
-
-// return_type
+concept param_type = detail::is_ref<T> || primitive<T>;
 
 template <typename T>
-concept return_type = param_type<T> || std::is_void_v<T>;
+concept return_type = ref_type<T> || primitive_return_type<T>;
 
 // java_t
 //
-// JNI value type              ->  Java type
+// JNI value type                       ->  Java type
 //
-// ref<T, Scope>               ->  T
-// primitive, void             ->  itself
-// local_ref<T>(jint, ref<U>)  ->  T(jint, U)
+// ref<T>, local_ref<T>, global_ref<T>  ->  T
+// primitive, void                      ->  itself
+// local_ref<T>(jint, ref<U>)           ->  T(jint, U)
 
 namespace detail {
 
@@ -184,8 +214,14 @@ struct to_java<T>
 	using type = T;
 };
 
+template <typename T>
+struct to_java<ref<T>>
+{
+	using type = T;
+};
+
 template <typename T, scope Scope>
-struct to_java<ref<T, Scope>>
+struct to_java<owned_ref<T, Scope>>
 {
 	using type = T;
 };
@@ -205,7 +241,7 @@ using java_t = typename detail::to_java<T>::type;
 //
 // Java type                ->  JNI value type
 //
-//                              param_t                 return_t
+//                              param_t (borrowed)      return_t (owned)
 // T                        ->  ref<T>                  local_ref<T>
 // erased<T>                ->  ref<T>                  local_ref<T> (erasure is only a part of signature)
 // primitive                ->  itself                  itself
@@ -230,7 +266,7 @@ template <object_type T>
 struct to_value<T>
 {
 	using param_type = ref<remove_erased_t<T>>;
-	using return_type = ref<remove_erased_t<T>, scope::local>;
+	using return_type = local_ref<remove_erased_t<T>>;
 };
 
 template <typename T>

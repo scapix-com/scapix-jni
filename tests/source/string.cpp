@@ -230,14 +230,14 @@ TEST_CASE("string conversion", "[string][convert]")
 {
 	SECTION("ASCII")
 	{
-		jni::ref<jni::string> j = std::string("hello world");
+		auto j = jni::convert_jni<jni::string>(std::string("hello world"));
 		std::string s = j;
 		CHECK(s == "hello world");
 	}
 
 	SECTION("empty")
 	{
-		jni::ref<jni::string> j = std::string();
+		auto j = jni::convert_jni<jni::string>(std::string());
 		REQUIRE(j);
 		CHECK(j->length() == 0);
 		std::string s = j;
@@ -247,7 +247,7 @@ TEST_CASE("string conversion", "[string][convert]")
 	SECTION("non-ASCII round trip")
 	{
 		const std::string original = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xF0\x9F\x98\x80"; // Hebrew + emoji (4 byte UTF-8)
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(to_u16(j->chars()) == u"\u05E9\u05DC\u05D5\u05DD \U0001F600");
 		std::string s = j;
 		CHECK(s == original);
@@ -256,7 +256,7 @@ TEST_CASE("string conversion", "[string][convert]")
 	SECTION("embedded null")
 	{
 		const std::string original("a\0b", 3);
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(to_u16(j->chars()) == std::u16string(u"a\0b", 3));
 		std::string s = j;
 		CHECK(s == original);
@@ -265,7 +265,7 @@ TEST_CASE("string conversion", "[string][convert]")
 	SECTION("unpaired surrogates are replaced with U+FFFD")
 	{
 		const jchar chars[] = { 'a', 0xD800, 'b', 0xDC00, 0xDC00, 0xD800 };
-		std::string s = jni::ref<jni::string>(jni::string::new_string(chars));
+		std::string s = jni::string::new_string(chars);
 		CHECK(s == "a" "\xEF\xBF\xBD" "b" "\xEF\xBF\xBD" "\xEF\xBF\xBD" "\xEF\xBF\xBD");
 	}
 
@@ -291,7 +291,7 @@ TEST_CASE("string conversion", "[string][convert]")
 		for (std::size_t prefix : { chunk - 2, chunk - 1, chunk, chunk + 1, 2 * chunk - 1 })
 		{
 			const std::string original = std::string(prefix, 'a') + "\xF0\x9F\x98\x80" "b";
-			jni::ref<jni::string> j = original;
+			auto j = jni::convert_jni<jni::string>(original);
 			CHECK(j->length() == static_cast<jsize>(prefix + 3));
 			std::string s = j;
 			CHECK(s == original);
@@ -301,7 +301,7 @@ TEST_CASE("string conversion", "[string][convert]")
 		for (int i = 0; i < 1000; ++i)
 			original += "a\xD7\x90\xE4\xB8\xAD\xF0\x9F\x98\x80";
 
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(j->length() == 5000);
 		std::string s = j;
 		CHECK(s == original);
@@ -320,7 +320,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 	SECTION("round trip")
 	{
 		const std::u16string original = u"a\u05D0\U0001F600";
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(to_u16(j->chars()) == original);
 		std::u16string s = j;
 		CHECK(s == original);
@@ -328,7 +328,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 
 	SECTION("empty")
 	{
-		jni::ref<jni::string> j = std::u16string();
+		auto j = jni::convert_jni<jni::string>(std::u16string());
 		REQUIRE(j);
 		CHECK(j->length() == 0);
 		std::u16string s = j;
@@ -338,7 +338,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 	SECTION("embedded null")
 	{
 		const std::u16string original(u"a\0b", 3);
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(j->length() == 3);
 		std::u16string s = j;
 		CHECK(s == original);
@@ -347,7 +347,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 	SECTION("unpaired surrogates are preserved")
 	{
 		const std::u16string original{ u'a', char16_t(0xD800), u'b', char16_t(0xDC00), char16_t(0xDC00), char16_t(0xD800) };
-		jni::ref<jni::string> j = original;
+		auto j = jni::convert_jni<jni::string>(original);
 		CHECK(to_u16(j->chars()) == original);
 		std::u16string s = j;
 		CHECK(s == original);
@@ -355,7 +355,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 
 	SECTION("literal")
 	{
-		jni::ref<jni::string> j = u"abc";
+		auto j = jni::convert_jni<jni::string>(u"abc");
 		CHECK(to_u16(j->chars()) == u"abc");
 	}
 
@@ -369,7 +369,7 @@ TEST_CASE("string conversion: std::u16string", "[string][convert]")
 	SECTION("std::vector")
 	{
 		const std::vector<std::u16string> original{ u"a", u"\u05D0" };
-		jni::ref<jni::array<jni::string>> j = original;
+		auto j = jni::convert_jni<jni::array<jni::string>>(original);
 		std::vector<std::u16string> v = j;
 		CHECK(v == original);
 	}
@@ -388,30 +388,30 @@ TEST_CASE("string conversion: views", "[string][convert]")
 
 	SECTION("std::string_view")
 	{
-		ref j = std::string_view("a\xD7\x90" "bc").substr(0, 3); // not null terminated
+		auto j = jni::convert_jni<jni::string>(std::string_view("a\xD7\x90" "bc").substr(0, 3)); // not null terminated
 		CHECK(to_u16(j->chars()) == u"a\u05D0");
 	}
 
 	SECTION("std::u16string_view")
 	{
-		ref j = std::u16string_view(u"a\u05D0bc").substr(0, 2);
+		auto j = jni::convert_jni<jni::string>(std::u16string_view(u"a\u05D0bc").substr(0, 2));
 		CHECK(to_u16(j->chars()) == u"a\u05D0");
 	}
 
 	SECTION("default constructed view converts to empty string")
 	{
-		ref j = std::string_view();
+		auto j = jni::convert_jni<jni::string>(std::string_view());
 		REQUIRE(j);
 		CHECK(j->length() == 0);
 
-		ref j16 = std::u16string_view();
+		auto j16 = jni::convert_jni<jni::string>(std::u16string_view());
 		REQUIRE(j16);
 		CHECK(j16->length() == 0);
 	}
 
 	SECTION("std::vector")
 	{
-		jni::ref<jni::array<jni::string>> j = std::vector<std::string_view>{ "a", "b" };
+		auto j = jni::convert_jni<jni::array<jni::string>>(std::vector<std::string_view>{ "a", "b" });
 		std::vector<std::string> v = j;
 		CHECK(v == std::vector<std::string>{ "a", "b" });
 	}
@@ -419,14 +419,12 @@ TEST_CASE("string conversion: views", "[string][convert]")
 
 TEST_CASE("string conversion: types convertible to strings", "[string][convert]")
 {
-	using ref = jni::ref<jni::string>;
-
 	SECTION("std::string")
 	{
 		using wrapper = string_wrapper<std::string>;
 		static_assert(!std::is_convertible_v<wrapper, std::string_view>);
 
-		ref j = wrapper("a\xD7\x90");
+		auto j = jni::convert_jni<jni::string>(wrapper("a\xD7\x90"));
 		CHECK(to_u16(j->chars()) == u"a\u05D0");
 		CHECK(jni::convert_cpp<wrapper>(j).str == "a\xD7\x90");
 	}
@@ -436,14 +434,14 @@ TEST_CASE("string conversion: types convertible to strings", "[string][convert]"
 		using wrapper = string_wrapper<std::u16string>;
 		static_assert(!std::is_convertible_v<wrapper, std::u16string_view>);
 
-		ref j = wrapper(u"a\u05D0");
+		auto j = jni::convert_jni<jni::string>(wrapper(u"a\u05D0"));
 		CHECK(to_u16(j->chars()) == u"a\u05D0");
 		CHECK(jni::convert_cpp<wrapper>(j).str == u"a\u05D0");
 	}
 
 	SECTION("literal")
 	{
-		ref j = "abc";
+		auto j = jni::convert_jni<jni::string>("abc");
 		CHECK(to_u16(j->chars()) == u"abc");
 	}
 }

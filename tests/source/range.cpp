@@ -4,6 +4,7 @@
 #include <ranges>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #include <scapix/jni/range.h>
 #include <scapix/jni/string.h>
@@ -61,6 +62,12 @@ static_assert(!can_range<jni::ref<jni::string>>);
 static_assert(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::iterable_range<jni::object<>>>);
 static_assert(std::is_same_v<decltype(jni::range<jni::string>(jni::ref<jni::java_util_iterator>())), jni::iterator_range<jni::string>>);
 
+// Named owner is borrowed, moved (or temporary) owner is taken over.
+
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>&>())), jni::iterable_range<>>);
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::local_ref<array_list>>())), jni::iterable_range<jni::object<>, jni::local_ref<jni::java_lang_iterable>>>);
+static_assert(std::is_same_v<decltype(jni::range(std::declval<jni::global_ref<array_list>>())), jni::iterable_range<jni::object<>, jni::global_ref<jni::java_lang_iterable>>>);
+
 TEST_CASE("range: Iterable", "[range]")
 {
 	auto list = make_list({ "a", "b", nullptr, "d" });
@@ -69,7 +76,7 @@ TEST_CASE("range: Iterable", "[range]")
 
 TEST_CASE("range: raw type with static_pointer_cast", "[range]")
 {
-	jni::ref<jni::object<"java/util/ArrayList">> raw = make_list({ "x", "y" });
+	jni::local_ref<jni::object<"java/util/ArrayList">> raw = make_list({ "x", "y" });
 	CHECK(to_vector(jni::range<jni::string>(jni::static_pointer_cast<jni::java_lang_iterable>(raw))) == std::vector<std::string>{ "x", "y" });
 }
 
@@ -89,7 +96,22 @@ TEST_CASE("range: Iterator", "[range]")
 
 	it->call_method<"next", jni::object<>()>(); // skip first
 
-	CHECK(to_vector(jni::range<jni::string>(it)) == std::vector<std::string>{ "2", "3" });
+	SECTION("borrowed")
+	{
+		CHECK(to_vector(jni::range<jni::string>(it)) == std::vector<std::string>{ "2", "3" });
+		CHECK(it);
+	}
+
+	SECTION("moved local_ref")
+	{
+		CHECK(to_vector(jni::range<jni::string>(std::move(it))) == std::vector<std::string>{ "2", "3" });
+		CHECK_FALSE(it);
+	}
+
+	SECTION("moved global_ref")
+	{
+		CHECK(to_vector(jni::range<jni::string>(it.new_global())) == std::vector<std::string>{ "2", "3" });
+	}
 }
 
 TEST_CASE("range: elements convert to C++ types", "[range]")

@@ -54,7 +54,7 @@ protected:
 
 private:
 
-	template <typename T, scope Scope>
+	template <typename T>
 	friend class ref;
 
 	template <fixed_string, typename ...>
@@ -80,7 +80,7 @@ protected:
 
 private:
 
-	template <typename T, scope Scope>
+	template <typename T>
 	friend class ref;
 
 	template <fixed_string, typename ...>

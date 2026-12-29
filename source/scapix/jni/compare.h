@@ -15,6 +15,8 @@
 
 namespace scapix::jni {
 
+// All function objects accept ref, local_ref and global_ref (transparent: any of them can be used to find a key of the other type).
+
 // Identity (reference) equality:
 // JNI IsSameObject()
 
@@ -23,8 +25,8 @@ struct ref_identity_equal
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, scope S1, object_convertible_to<T> Y2, scope S2>
-	bool operator()(const ref<Y1, S1>& r1, const ref<Y2, S2>& r2) const
+	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
+	bool operator()(ref<Y1> r1, ref<Y2> r2) const
 	{
 		return r1 == r2;
 	}
@@ -39,8 +41,8 @@ struct ref_identity_hash
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y, scope S>
-	std::size_t operator()(const ref<Y, S>& r) const
+	template <object_convertible_to<T> Y>
+	std::size_t operator()(ref<Y> r) const
 	{
 		return object<"java/lang/System">::call_static_method<"identityHashCode", jint(object<>)>(r);
 	}
@@ -55,8 +57,8 @@ struct ref_value_equal
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, scope S1, object_convertible_to<T> Y2, scope S2>
-	bool operator()(const ref<Y1, S1>& r1, const ref<Y2, S2>& r2) const
+	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
+	bool operator()(ref<Y1> r1, ref<Y2> r2) const
 	{
 		return object<"java/util/Objects">::call_static_method<"equals", jboolean(object<>, object<>)>(r1, r2);
 	}
@@ -71,8 +73,8 @@ struct ref_value_hash
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y, scope S>
-	std::size_t operator()(const ref<Y, S>& r) const
+	template <object_convertible_to<T> Y>
+	std::size_t operator()(ref<Y> r) const
 	{
 		//return object<"java/util/Objects">::call_static_method<"hashCode", jint(object<>)>(r);
 
@@ -91,8 +93,8 @@ struct ref_less
 {
 	using is_transparent = void;
 
-	template <object_convertible_to<T> Y1, scope S1, object_convertible_to<T> Y2, scope S2>
-	bool operator()(const ref<Y1, S1>& r1, const ref<Y2, S2>& r2) const
+	template <object_convertible_to<T> Y1, object_convertible_to<T> Y2>
+	bool operator()(ref<Y1> r1, ref<Y2> r2) const
 	{
 		// null ref is less than non-null ref.
 
@@ -110,24 +112,25 @@ struct ref_less
 
 // Specializations of std::equal_to and std::hash.
 //
-// By default, ref uses identity (reference) equality and hash:
+// By default, references use identity (reference) equality and hash:
 // std::unordered_map<jni::global_ref<JavaClass>, value_type> map;
 //
 // You can also specify value (content) equality and hash:
 // std::unordered_map<jni::global_ref<JavaClass>, value_type, jni::ref_value_hash<JavaClass>, jni::ref_value_equal<JavaClass>> map;
 
-template <scapix::jni::object_type T, scapix::jni::scope S>
-struct std::equal_to<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_equal<T> {};
+template <scapix::jni::ref_type Ref>
+struct std::equal_to<Ref> : scapix::jni::ref_identity_equal<scapix::jni::java_t<Ref>> {};
 
-template <scapix::jni::object_type T, scapix::jni::scope S>
-struct std::hash<scapix::jni::ref<T, S>> : scapix::jni::ref_identity_hash<T> {};
+template <scapix::jni::ref_type Ref>
+struct std::hash<Ref> : scapix::jni::ref_identity_hash<scapix::jni::java_t<Ref>> {};
 
 // Specialization of std::less.
 //
 // Only for classes implementing java.lang.Comparable:
 // std::map<jni::global_ref<JavaClass>, value_type> map;
 
-template <scapix::jni::object_convertible_to<scapix::jni::object<"java/lang/Comparable">> T, scapix::jni::scope S>
-struct std::less<scapix::jni::ref<T, S>> : scapix::jni::ref_less<T> {};
+template <scapix::jni::ref_type Ref>
+	requires scapix::jni::object_convertible_to<scapix::jni::java_t<Ref>, scapix::jni::object<"java/lang/Comparable">>
+struct std::less<Ref> : scapix::jni::ref_less<scapix::jni::java_t<Ref>> {};
 
 #endif // SCAPIX_JNI_COMPARE_H

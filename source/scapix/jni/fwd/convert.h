@@ -30,13 +30,13 @@ using convert_t = convert<remove_erased_t<J>, std::remove_cvref_t<Cpp>>;
 
 // convert_jni<J>(cpp): J is Java type, returns its JNI value type:
 //
-// C++ value                   ->  local_ref<J> or primitive
-// ref of any scope, named     ->  ref<J>, not owning
-// ref<T, Scope>, moved        ->  ref<J, Scope>
+// C++ value                        ->  local_ref<J> or primitive
+// ref, named local_ref/global_ref  ->  ref<J>, borrowed
+// moved local_ref/global_ref       ->  local_ref<J>/global_ref<J>
 //
-// convert_cpp<Cpp>(jni): Cpp is C++ type to return, including ref of any scope.
+// convert_cpp<Cpp>(jni): Cpp is C++ type to return, including ref, local_ref and global_ref.
 //
-// ref to ref (same class, base class, or other scope) is not converted: the same reference is passed.
+// Reference to reference (same or base class) is not converted: the same reference is passed, never a new one.
 
 template <java_type J, typename Cpp>
 	requires (!ref_type<std::remove_cvref_t<Cpp>>)
@@ -45,24 +45,33 @@ return_t<J> convert_jni(Cpp&& cpp)
 	return convert_t<J, Cpp>::jni(std::forward<Cpp>(cpp));
 }
 
-template <object_type J, typename T, scope Scope>
-ref<remove_erased_t<J>> convert_jni(const ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept
+template <object_type J, typename T>
+ref<remove_erased_t<J>> convert_jni(ref<T> r SCAPIX_JNI_LIFETIMEBOUND) noexcept
 {
 	return r;
 }
 
 template <object_type J, typename T, scope Scope>
-ref<remove_erased_t<J>, Scope> convert_jni(ref<T, Scope>&& r) noexcept
+ref<remove_erased_t<J>> convert_jni(const owned_ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept // see static_pointer_cast
+{
+	return r;
+}
+
+template <object_type J, typename T, scope Scope>
+owned_ref<remove_erased_t<J>, Scope> convert_jni(owned_ref<T, Scope>&& r) noexcept
 {
 	return std::move(r);
 }
 
 template <typename Cpp, typename Jni>
-	requires param_type<std::remove_cvref_t<Jni>>
+	requires return_type<std::remove_cvref_t<Jni>>
 std::remove_cvref_t<Cpp> convert_cpp(Jni&& jni)
 {
 	if constexpr (ref_type<std::remove_cvref_t<Jni>> && ref_type<std::remove_cvref_t<Cpp>>)
 	{
+		static_assert(!owned_ref_type<std::remove_const_t<Jni>> || owned_ref_type<std::remove_cvref_t<Cpp>>,
+			"scapix::jni::convert_cpp: ref<T> would refer to a deleted temporary reference, use local_ref<T> (for example, std::vector<local_ref<T>>)");
+
 		return std::forward<Jni>(jni);
 	}
 	else

@@ -22,14 +22,20 @@ namespace scapix::jni {
 template <object_type T>
 using raw_object = object<class_name_v<T>>;
 
-template <object_type T, scope Scope>
-ref<raw_object<T>> raw(const ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND)
+template <object_type T>
+ref<raw_object<T>> raw(ref<T> r SCAPIX_JNI_LIFETIMEBOUND) noexcept
 {
 	return r;
 }
 
 template <object_type T, scope Scope>
-ref<raw_object<T>, Scope> raw(ref<T, Scope>&& r)
+ref<raw_object<T>> raw(const owned_ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept // see static_pointer_cast
+{
+	return r;
+}
+
+template <object_type T, scope Scope>
+owned_ref<raw_object<T>, Scope> raw(owned_ref<T, Scope>&& r) noexcept
 {
 	return std::move(r);
 }
@@ -75,6 +81,8 @@ public:
 		return detail::env()->IsInstanceOf(handle(), cls.handle());
 	}
 
+	// Same reference as T (borrowed), or null if the object is not T. For owner, see also dynamic_pointer_cast().
+
 	template <object_type T>
 	[[nodiscard]] ref<T> instance_of() const
 	{
@@ -95,7 +103,7 @@ protected:
 
 private:
 
-	template <typename T, scope Scope>
+	template <typename T>
 	friend class ref;
 
 	template <fixed_string, typename ...>

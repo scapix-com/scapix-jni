@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <iterator>
 #include <limits>
@@ -96,7 +97,7 @@ TEST_CASE("primitive array", "[array]")
 
 	SECTION("const ref does not make elements read-only (shallow const)")
 	{
-		const jni::ref<jni::array<jint>>& c = a;
+		const jni::ref<jni::array<jint>> c = a;
 		c->writable_elements()[2] = 3;
 
 		jint value;
@@ -220,12 +221,17 @@ TEST_CASE("object array", "[array]")
 	{
 		static_assert(std::random_access_iterator<jni::array<jni::string>::iterator>);
 		static_assert(std::indirectly_writable<jni::array<jni::string>::iterator, jni::ref<jni::string>>);
+		static_assert(std::same_as<std::iter_value_t<jni::array<jni::string>::iterator>, jni::local_ref<jni::string>>);
+		static_assert(std::same_as<std::iter_common_reference_t<jni::array<jni::string>::iterator>, jni::ref<jni::string>>);
+		static_assert(std::permutable<jni::array<jni::string>::iterator>);
 
 		std::ranges::reverse(*a);
 		CHECK(std::string(a[0].get()) == "two");
 		CHECK(std::string(a[2].get()) == "zero");
 
-		const std::vector<jni::local_ref<jni::string>> v{ jni::string::new_string_utf("x"), jni::string::new_string_utf("y") };
+		std::vector<jni::local_ref<jni::string>> v;
+		v.push_back(jni::string::new_string_utf("x"));
+		v.push_back(jni::string::new_string_utf("y"));
 		std::ranges::copy(v, a->begin());
 		CHECK(std::string(a[0].get()) == "x");
 		CHECK(std::string(a[1].get()) == "y");
@@ -247,24 +253,34 @@ TEST_CASE("object array", "[array]")
 
 	SECTION("const ref writes elements (shallow const)")
 	{
-		const jni::ref<jni::array<jni::string>>& c = a;
+		const jni::ref<jni::array<jni::string>> c = a;
 		c[0] = jni::string::new_string_utf("x");
 		(*c)[1] = jni::string::new_string_utf("y");
 		CHECK(std::string(a[0].get()) == "x");
 		CHECK(std::string(a[1].get()) == "y");
 	}
 
-	SECTION("element is read as local_ref, or as ref owning it")
+	SECTION("element is an argument of ref parameter")
 	{
-		static_assert(std::is_same_v<decltype(a[1].get()), jni::local_ref<jni::string>>);
-		static_assert(std::is_same_v<std::iter_value_t<jni::array<jni::string>::iterator>, jni::local_ref<jni::string>>);
+		auto length = [](jni::ref<jni::string> s) { return s->length(); };
+		auto same = [&](jni::ref<> o) { return o == a[0].get(); };
 
-		jni::local_ref<jni::string> l = a[1];
-		CHECK(std::string(l) == "one");
+		CHECK(length(a[0]) == 4);
+		CHECK(same(a[0]));
 
-		jni::ref<jni::string> r = a[1];
-		CHECK(r.get_scope() == jni::scope::local);
-		CHECK(r == l);
+		for (const auto& i : *a)
+			CHECK(length(i) >= 3);
+
+		static_assert(!std::is_convertible_v<jni::array<jni::object<>>::reference, jni::ref<jni::string>>);
+	}
+
+	SECTION("element is read as local_ref")
+	{
+		jni::local_ref<jni::string> s = a[1];
+		CHECK(std::string(s) == "one");
+
+		jni::local_ref<> o = a[1].get();
+		CHECK(o == s);
 	}
 
 	SECTION("init value")
@@ -276,7 +292,7 @@ TEST_CASE("object array", "[array]")
 
 	SECTION("storing wrong type throws ArrayStoreException")
 	{
-		auto objects = jni::static_pointer_cast<jni::array<jni::object<>>>(jni::ref<jni::array<jni::string>>(a));
+		auto objects = jni::static_pointer_cast<jni::array<jni::object<>>>(a);
 		CHECK_THROWS_WITH((objects[0] = jni::new_object<jni::object<>, void()>()), StartsWith("java.lang.ArrayStoreException"));
 	}
 }
@@ -305,7 +321,7 @@ TEST_CASE("array conversion", "[array][convert]")
 	SECTION("std::vector<int>")
 	{
 		const std::vector<int> v{ 1, 2, 3, 4 };
-		jni::ref<jni::array<jint>> j = v;
+		auto j = jni::convert_jni<jni::array<jint>>(v);
 		CHECK(j->size() == 4);
 		std::vector<int> r = j;
 		CHECK(r == v);
@@ -314,7 +330,7 @@ TEST_CASE("array conversion", "[array][convert]")
 	SECTION("std::vector<double>")
 	{
 		const std::vector<double> v{ 1.5, -2.25 };
-		jni::ref<jni::array<jdouble>> j = v;
+		auto j = jni::convert_jni<jni::array<jdouble>>(v);
 		std::vector<double> r = j;
 		CHECK(r == v);
 	}
@@ -322,7 +338,7 @@ TEST_CASE("array conversion", "[array][convert]")
 	SECTION("std::vector<bool>")
 	{
 		const std::vector<bool> v{ true, false, true };
-		jni::ref<jni::array<jboolean>> j = v;
+		auto j = jni::convert_jni<jni::array<jboolean>>(v);
 		std::vector<bool> r = j;
 		CHECK(r == v);
 	}
@@ -330,7 +346,7 @@ TEST_CASE("array conversion", "[array][convert]")
 	SECTION("std::vector<std::string>")
 	{
 		const std::vector<std::string> v{ "a", "bb", "ccc" };
-		jni::ref<jni::array<jni::string>> j = v;
+		auto j = jni::convert_jni<jni::array<jni::string>>(v);
 		std::vector<std::string> r = j;
 		CHECK(r == v);
 	}
@@ -338,14 +354,14 @@ TEST_CASE("array conversion", "[array][convert]")
 	SECTION("nested std::vector")
 	{
 		const std::vector<std::vector<std::string>> v{ { "a" }, {}, { "b", "c" } };
-		jni::ref<jni::array<jni::array<jni::string>>> j = v;
+		auto j = jni::convert_jni<jni::array<jni::array<jni::string>>>(v);
 		std::vector<std::vector<std::string>> r = j;
 		CHECK(r == v);
 	}
 
 	SECTION("empty")
 	{
-		jni::ref<jni::array<jint>> j = std::vector<int>();
+		auto j = jni::convert_jni<jni::array<jint>>(std::vector<int>());
 		REQUIRE(j);
 		CHECK(j->size() == 0);
 	}

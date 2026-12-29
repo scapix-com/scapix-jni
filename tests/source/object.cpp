@@ -194,7 +194,7 @@ TEST_CASE("reflection", "[object]")
 
 TEST_CASE("instance_of and casts", "[object]")
 {
-	jni::ref<> obj = jni::string::new_string_utf("x");
+	jni::local_ref<> obj = jni::string::new_string_utf("x");
 
 	CHECK(obj->is_instance_of<jni::string>());
 	CHECK(obj->is_instance_of<jni::object<"java/lang/CharSequence">>());

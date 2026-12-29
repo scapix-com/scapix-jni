@@ -301,18 +301,18 @@ inline ref<class_> object_impl<ClassName>::class_object()
 
 		if constexpr (std::string_view(ClassName).starts_with("java/"))
 		{
-			static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
+			static const immortal<global_ref<class_>> cls(class_::find_class(ClassName).new_global());
 			return cls.handle();
 		}
 		else
 		{
-			static const immortal<global_ref<class_>> cls(class_loader::find_class(ClassName.replaced('/', '.')));
+			static const immortal<global_ref<class_>> cls(class_loader::find_class(ClassName.replaced('/', '.')).new_global());
 			return cls.handle();
 		}
 
 #else
 
-		static const immortal<global_ref<class_>> cls(class_::find_class(ClassName));
+		static const immortal<global_ref<class_>> cls(class_::find_class(ClassName).new_global());
 		return cls.handle();
 
 #endif

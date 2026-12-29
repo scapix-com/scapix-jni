@@ -25,9 +25,10 @@ Keeps slow path out of line, so fast path is small enough to be inlined everywhe
 
 SCAPIX_JNI_TRIVIAL_ABI
 
-Clang: ref is passed and returned in registers, like raw jobject, despite its nontrivial destructor.
-Destructor of by-value ref parameter runs in the callee when it returns (as always with Microsoft ABI),
-instead of at the end of the caller's full-expression.
+Clang: owner (local_ref, global_ref, weak_ref) is passed and returned in registers, like raw jobject,
+despite its nontrivial destructor. Destructor of by-value parameter runs in the callee when it returns
+(as always with Microsoft ABI), instead of at the end of the caller's full-expression.
+ref does not need this: it is trivially copyable.
 
 Define as empty to disable.
 
@@ -49,12 +50,12 @@ Result borrows from the annotated parameter (or from *this, after member functio
 so result outliving it is diagnosed:
 
 	return s.handle(); // local_ref s: use release()
+	ref<string> r = f(); // f() returns local_ref: use auto
 
 Clang: -Wdangling, -Wreturn-stack-address, -Wdangling-field (enabled by default).
 MSVC: C26815, C26816, with /analyze /analyze:plugin EspXEngine.dll.
 
-Used where non-owning ref or raw handle borrows the handle of a ref that may own it
-(ref<> may own too: by-value ref<> parameter owns a temporary passed to it).
+Used where ref or raw handle borrows from an owner (local_ref, global_ref).
 
 Define as empty to disable.
 
@@ -72,12 +73,16 @@ Define as empty to disable.
 
 /*
 
-SCAPIX_JNI_GSL_OWNER(T)
+SCAPIX_JNI_GSL_OWNER(T), SCAPIX_JNI_GSL_POINTER(T)
 
 Clang: views released on destruction (array_elements, string_chars) are owners of their elements,
 so std::span made from a temporary one is diagnosed (-Wdangling-gsl):
 
 	std::span<const jint> s = arr->elements(); // released at the end of the full-expression
+
+local_ref and global_ref are owners, ref is a pointer: same for ref in a standard library type:
+
+	std::optional<ref<string>> o = f(); // f() returns local_ref
 
 Define as empty to disable.
 
@@ -88,6 +93,14 @@ Define as empty to disable.
 #define SCAPIX_JNI_GSL_OWNER(T) [[gsl::Owner(T)]]
 #else
 #define SCAPIX_JNI_GSL_OWNER(T)
+#endif
+#endif
+
+#ifndef SCAPIX_JNI_GSL_POINTER
+#if defined(__has_cpp_attribute) && __has_cpp_attribute(gsl::Pointer)
+#define SCAPIX_JNI_GSL_POINTER(T) [[gsl::Pointer(T)]]
+#else
+#define SCAPIX_JNI_GSL_POINTER(T)
 #endif
 #endif
 

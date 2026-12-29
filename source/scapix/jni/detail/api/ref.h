@@ -8,16 +8,13 @@
 #define SCAPIX_JNI_DETAIL_API_REF_H
 
 #include <scapix/jni/env.h>
-#include <scapix/jni/config.h>
 
 namespace scapix::jni::detail::api {
 
 enum class scope
 {
-	generic,
 	local,
-	global,
-	weak
+	global
 };
 
 template <scope Scope>
@@ -37,31 +34,19 @@ struct ref<scope::global>
 	static void delete_ref(jobject h) noexcept { detail::env()->DeleteGlobalRef(h); }
 };
 
+// h must not be null (checked by detail::new_ref).
+//
 // Bug in JDK 16-21: according to JNI specification,
 // NewWeakGlobalRef should return null when passed null argument.
 // JDK 16-21 throws `java.lang.OutOfMemoryError: C heap space`.
 // https://bugs.openjdk.org/browse/JDK-8313874
 // Fixed in JDK 22, JDK 21.0.1, JDK 17.0.9
 
-template <>
-struct ref<scope::weak>
+struct weak_ref
 {
-	static jobject new_ref(jobject h) noexcept { if (!h) return nullptr; return detail::env()->NewWeakGlobalRef(h); }
-	static void delete_ref(jobject h) noexcept { detail::env()->DeleteWeakGlobalRef(h); }
+	static jweak new_ref(jobject h) noexcept { return detail::env()->NewWeakGlobalRef(h); }
+	static void delete_ref(jweak h) noexcept { detail::env()->DeleteWeakGlobalRef(h); }
 };
-
-// Out of line, so ref<T, scope::generic> destructor is small enough to be inlined everywhere:
-// destroying non-owning (or moved from) ref costs a compare, or nothing when scope is known.
-
-SCAPIX_JNI_NOINLINE inline void delete_ref(jobject h, scope s) noexcept
-{
-	if (s == scope::local)
-		ref<scope::local>::delete_ref(h);
-	else if (s == scope::global)
-		ref<scope::global>::delete_ref(h);
-	else if (s == scope::weak)
-		ref<scope::weak>::delete_ref(h);
-}
 
 } // namespace scapix::jni::detail::api
 

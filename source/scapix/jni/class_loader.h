@@ -33,7 +33,7 @@ public:
 
 	static void init(const char* anchor_class)
 	{
-		loader = class_::find_class(anchor_class)->call_method<"getClassLoader", object<"java/lang/ClassLoader">()>();
+		loader = class_::find_class(anchor_class)->call_method<"getClassLoader", object<"java/lang/ClassLoader">()>().new_global();
 	}
 
 	static local_ref<class_> find_class(const char* name)

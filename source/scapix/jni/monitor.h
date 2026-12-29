@@ -7,9 +7,11 @@
 #ifndef SCAPIX_JNI_MONITOR_H
 #define SCAPIX_JNI_MONITOR_H
 
+#include <type_traits>
 #include <utility>
 #include <cassert>
 #include <scapix/jni/ref.h>
+#include <scapix/jni/type_traits.h>
 #include <scapix/jni/detail/exception.h>
 
 namespace scapix::jni {
@@ -17,15 +19,18 @@ namespace scapix::jni {
 // RAII wrapper for MonitorEnter()/MonitorExit().
 //
 // Monitor must be exited on the same thread it was entered on.
+//
+// Ref is deduced:
+//
+// monitor m(obj);              // ref, or named owner: borrowed, must be alive (not only the object) while monitor is active
+// monitor m(std::move(obj));   // moved (or temporary) owner: monitor takes ownership
 
+template <ref_type Ref = ref<>>
 class monitor
 {
 public:
 
-	// Generally, caller is responsible to ensure the reference (not only the object) is alive while monitor is active.
-	// But if an owning reference is moved here, monitor will take ownership.
-
-	explicit monitor(ref<> obj)
+	explicit monitor(std::type_identity_t<Ref> obj) // not deduced here, see deduction guides below
 		: object_(std::move(obj))
 	{
 		assert(object_);
@@ -36,7 +41,7 @@ public:
 	monitor& operator = (const monitor&) = delete;
 
 	monitor(monitor&& source) noexcept
-		: object_(std::move(source.object_))
+		: object_(std::exchange(source.object_, nullptr))
 	{
 	}
 
@@ -56,7 +61,7 @@ public:
 	}
 
 	explicit operator bool() const noexcept { return bool(object_); }
-	ref<> get() const noexcept { return object_; }
+	ref<java_t<Ref>> get() const noexcept { return object_; }
 
 	void reset() noexcept
 	{
@@ -73,11 +78,18 @@ private:
 
 	monitor() noexcept = default;
 
-	ref<> object_;
+	Ref object_;
 
 };
 
-inline void swap(monitor& a, monitor& b) noexcept
+template <typename T>
+monitor(ref<T>) -> monitor<ref<T>>;
+
+template <typename T, scope Scope>
+monitor(owned_ref<T, Scope>&&) -> monitor<owned_ref<T, Scope>>;
+
+template <ref_type Ref>
+inline void swap(monitor<Ref>& a, monitor<Ref>& b) noexcept
 {
 	a.swap(b);
 }

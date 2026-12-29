@@ -46,7 +46,7 @@ private:
 template <typename Jni>
 class cpp_function_peer_of;
 
-// call() can return a reference owned by someone else (C++ function returning ref), so its result is not local_ref.
+// call() is the native method: owned result is released to its JNI local frame (see detail::native_result).
 
 template <typename JavaR, typename ...JavaArgs>
 class cpp_function_peer_of<JavaR(JavaArgs...)> : public cpp_function_peer
@@ -70,9 +70,9 @@ public:
 	detail::native_result_t<JavaR> call(param_t<JavaArgs>... args) override
 	{
 		if constexpr (std::is_void_v<JavaR>)
-			func(convert_cpp<Args>(std::move(args))...);
+			func(convert_cpp<Args>(args)...);
 		else
-			return convert_jni<JavaR>(func(convert_cpp<Args>(std::move(args))...));
+			return detail::native_result(convert_jni<JavaR>(func(convert_cpp<Args>(args)...)));
 	}
 
 	const std::function<R(Args...)>& get() const noexcept { return func; }
@@ -165,18 +165,19 @@ struct convert<functional_interface<ClassName, JavaR(JavaArgs...), Name>, std::f
 	using java_interface = functional_interface<ClassName, JavaR(JavaArgs...), Name>;
 
 	// std::function target calling Java object.
+	// Shared: std::function target must be copyable, and copies don't call JNI.
 
 	struct java_function
 	{
 		R operator()(Args&&... args) const
 		{
 			if constexpr (std::is_void_v<R>)
-				return obj->call(convert_jni<JavaArgs>(std::forward<Args>(args))...);
+				return (*obj)->call(convert_jni<JavaArgs>(std::forward<Args>(args))...);
 			else
-				return convert_cpp<R>(obj->call(convert_jni<JavaArgs>(std::forward<Args>(args))...));
+				return convert_cpp<R>((*obj)->call(convert_jni<JavaArgs>(std::forward<Args>(args))...));
 		}
 
-		global_ref<java_interface> obj;
+		std::shared_ptr<const global_ref<java_interface>> obj;
 	};
 
 	static std::function<R(Args...)> cpp(ref<java_interface> i)
@@ -185,7 +186,7 @@ struct convert<functional_interface<ClassName, JavaR(JavaArgs...), Name>, std::f
 			if (auto f = static_pointer_cast<cpp_function>(i)->peer()->template target<cpp_function_peer_impl<JavaR(JavaArgs...), R(Args...)>>())
 				return f->get();
 
-		return java_function{ global_ref<java_interface>(i) };
+		return java_function{ std::make_shared<const global_ref<java_interface>>(i.new_global()) };
 	}
 
 	static local_ref<java_interface> jni(std::function<R(Args...)> f)
@@ -194,7 +195,7 @@ struct convert<functional_interface<ClassName, JavaR(JavaArgs...), Name>, std::f
 			return nullptr;
 
 		if (auto c = f.template target<java_function>())
-			return local_ref<java_interface>(c->obj);
+			return c->obj->new_local();
 
 		return new_object<cpp_function_impl<ClassName, JavaR(JavaArgs...), Name>>(std::move(f));
 	}

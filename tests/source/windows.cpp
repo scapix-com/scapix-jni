@@ -10,6 +10,7 @@
 #endif
 
 #include <scapix/jni/vm.h>
+#include <scapix/jni/weak_map.h>
 #include <scapix/jni/local_frame.h>
 #include <scapix/jni/monitor.h>
 #include <scapix/jni/range.h>

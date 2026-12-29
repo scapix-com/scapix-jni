@@ -11,12 +11,15 @@
 	Any other Clang warning, or MSVC lifetime warning (C26815, C26816), fails the build.
 */
 
+#include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <scapix/jni/object.h>
 #include <scapix/jni/string.h>
 #include <scapix/jni/array.h>
 #include <scapix/jni/cast.h>
+#include <scapix/jni/convert.h>
 #include <scapix/jni/range.h>
 
 namespace jni = scapix::jni;
@@ -29,6 +32,8 @@ using array_list = jni::object<"java/util/ArrayList", jni::java_lang_iterable>;
 jni::local_ref<jni::string> make_string();
 jni::local_ref<jni::object<>> make_object();
 jni::local_ref<jni::array<jint>> make_array();
+jni::ref<jni::string> borrowed_string();
+bool condition();
 
 void take(jni::ref<jni::string>);
 void take_object(jni::ref<>);
@@ -46,15 +51,8 @@ jstring handle_of_local()
 
 jstring handle_of_global()
 {
-	jni::global_ref<jni::string> s = make_string();
+	jni::global_ref<jni::string> s = make_string().new_global();
 	return s.handle(); // expected-warning {{local variable 's' returned}} msvc-warning C26816
-}
-
-// By-value ref<> parameter owns the reference when a temporary is passed to it.
-
-jstring handle_of_parameter(jni::ref<jni::string> s)
-{
-	return s.handle(); // expected-warning {{parameter 's' returned}} msvc-warning C26816
 }
 
 void handle_of_temporary()
@@ -87,23 +85,70 @@ void dereference_of_temporary()
 	(void)o;
 }
 
-jni::ref<jni::string> copy_of_local()
+jni::ref<jni::string> ref_of_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return jni::ref<jni::string>(s); // expected-warning {{local variable 's' returned}} msvc-warning C26816
 }
 
-jni::ref<> converting_copy_of_local()
+jni::ref<> converting_ref_of_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return jni::ref<>(s); // expected-warning {{local variable 's' returned}} msvc-warning C26816
 }
 
+jni::ref<jni::string> return_local()
+{
+	jni::local_ref<jni::string> s = make_string();
+	return s; // expected-warning {{local variable 's' returned}} msvc-warning C26816
+}
+
+jni::ref<> return_local_converted()
+{
+	jni::local_ref<jni::string> s = make_string();
+	return s; // expected-warning {{local variable 's' returned}} msvc-warning C26816
+}
+
+jni::ref<jni::string> return_temporary()
+{
+	return make_string(); // expected-warning {{returning address of local temporary object}} msvc-warning C26815
+}
+
+jni::ref<jni::string> return_value()
+{
+	return std::string("abc"); // expected-warning 2 {{returning address of local temporary object}} msvc-warning C26815
+}
+
+void ref_of_temporary()
+{
+	jni::ref<jni::string> r = make_string(); // expected-warning {{temporary whose address is used as value of local variable 'r'}} msvc-warning C26815
+	take(r);
+}
+
+void converting_ref_of_temporary()
+{
+	jni::ref<> r = make_string(); // expected-warning {{temporary whose address is used as value of local variable 'r'}} msvc-warning C26815
+	take_object(r);
+}
+
+void ref_of_value()
+{
+	jni::ref<jni::string> r = std::string("abc"); // expected-warning {{temporary whose address is used as value of local variable 'r'}} expected-warning {{object backing the pointer will be destroyed}} msvc-warning C26815
+	take(r);
+}
+
 // MSVC: not diagnosed.
 
-jni::ref<jni::string> copy_of_parameter(jni::ref<jni::string> s)
+void conditional_operator()
 {
-	return jni::ref<jni::string>(s); // expected-warning {{parameter 's' returned}}
+	auto r = condition() ? make_string() : borrowed_string(); // expected-warning {{temporary whose address is used as value of local variable 'r'}}
+	take(r);
+}
+
+void optional_of_temporary()
+{
+	std::optional<jni::ref<jni::string>> r = make_string(); // expected-warning {{object backing the pointer will be destroyed}}
+	take(*r);
 }
 
 jni::ref<jni::string> static_pointer_cast_of_local()
@@ -122,6 +167,17 @@ jni::ref<jni::raw_object<jni::string>> raw_of_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return jni::raw(s); // expected-warning {{local variable 's' returned}} msvc-warning C26816
+}
+
+jni::ref<jni::string> static_pointer_cast_of_temporary()
+{
+	return jni::static_pointer_cast<jni::string>(make_object()); // expected-warning {{returning address of local temporary object}} msvc-warning C26815
+}
+
+jni::ref<> convert_jni_of_local()
+{
+	jni::local_ref<jni::string> s = make_string();
+	return jni::convert_jni<jni::object<>>(s); // expected-warning {{local variable 's' returned}} msvc-warning C26816
 }
 
 // gsl::Owner: Clang only (-Wdangling-gsl).
@@ -144,31 +200,80 @@ void span_of_temporary_chars()
 
 namespace valid {
 
-// Implicit move: returned ref owns the reference.
+// Owner is moved.
 
-jni::ref<jni::string> return_local()
+jni::local_ref<jni::string> return_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return s;
 }
 
-jni::ref<> return_local_converted()
+jni::local_ref<> return_local_converted()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return s;
 }
 
-jstring release_local()
+// Owned by JNI local frame.
+
+jni::ref<jni::string> release_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return s.release();
 }
 
+jstring release_handle_of_local()
+{
+	jni::local_ref<jni::string> s = make_string();
+	return s.release().handle();
+}
+
+void release_in_conditional_operator()
+{
+	auto r = condition() ? make_string().release() : borrowed_string();
+	take(r);
+}
+
 // Borrowed from caller.
 
-jni::ref<jni::string> copy_of_reference_parameter(const jni::ref<jni::string>& s)
+jni::ref<jni::string> return_parameter(jni::ref<jni::string> s)
 {
 	return s;
+}
+
+jni::ref<> return_parameter_converted(jni::ref<jni::string> s)
+{
+	return s;
+}
+
+jstring handle_of_parameter(jni::ref<jni::string> s)
+{
+	return s.handle();
+}
+
+jni::string get_of_parameter(jni::ref<jni::string> s)
+{
+	return s.get();
+}
+
+jni::ref<jni::string> static_pointer_cast_of_parameter(jni::ref<> o)
+{
+	return jni::static_pointer_cast<jni::string>(o);
+}
+
+jni::ref<jni::string> dynamic_pointer_cast_of_parameter(jni::ref<> o)
+{
+	return jni::dynamic_pointer_cast<jni::string>(o);
+}
+
+jni::ref<jni::raw_object<jni::string>> raw_of_parameter(jni::ref<jni::string> s)
+{
+	return jni::raw(s);
+}
+
+jni::ref<> convert_jni_of_parameter(jni::ref<jni::string> s)
+{
+	return jni::convert_jni<jni::object<>>(s);
 }
 
 jstring handle_of_reference_parameter(const jni::local_ref<jni::string>& s)
@@ -179,11 +284,6 @@ jstring handle_of_reference_parameter(const jni::local_ref<jni::string>& s)
 jni::ref<jni::string> static_pointer_cast_of_reference_parameter(const jni::local_ref<jni::object<>>& o)
 {
 	return jni::static_pointer_cast<jni::string>(o);
-}
-
-jni::ref<jni::string> dynamic_pointer_cast_of_reference_parameter(const jni::local_ref<jni::object<>>& o)
-{
-	return jni::dynamic_pointer_cast<jni::string>(o);
 }
 
 jni::ref<jni::raw_object<jni::string>> raw_of_reference_parameter(const jni::local_ref<jni::string>& s)
@@ -206,27 +306,39 @@ jni::ref<jni::string> member_of_reference_parameter(const holder& h)
 
 // Moved: result owns the reference.
 
-jni::ref<jni::string> static_pointer_cast_moved()
+jni::local_ref<jni::string> static_pointer_cast_moved()
 {
 	jni::local_ref<jni::object<>> o = make_object();
 	return jni::static_pointer_cast<jni::string>(std::move(o));
 }
 
-jni::ref<jni::string> dynamic_pointer_cast_moved()
+jni::local_ref<jni::string> dynamic_pointer_cast_moved()
 {
 	jni::local_ref<jni::object<>> o = make_object();
 	return jni::dynamic_pointer_cast<jni::string>(std::move(o));
 }
 
-jni::ref<jni::raw_object<jni::string>> raw_moved()
+jni::local_ref<jni::raw_object<jni::string>> raw_moved()
 {
 	jni::local_ref<jni::string> s = make_string();
 	return jni::raw(std::move(s));
 }
 
-jni::ref<jni::string> static_pointer_cast_of_temporary()
+jni::local_ref<> convert_jni_moved()
+{
+	jni::local_ref<jni::string> s = make_string();
+	return jni::convert_jni<jni::object<>>(std::move(s));
+}
+
+jni::local_ref<jni::string> static_pointer_cast_of_temporary()
 {
 	return jni::static_pointer_cast<jni::string>(make_object());
+}
+
+jni::local_ref<jni::string> convert_jni_of_value()
+{
+	auto s = jni::convert_jni<jni::string>(std::string("abc"));
+	return s;
 }
 
 // Used while the owner is alive.
@@ -250,6 +362,8 @@ void borrow_from_temporary_in_full_expression()
 {
 	take(make_string());
 	take_object(make_string());
+	take(std::string("abc"));
+	take(condition() ? make_string() : borrowed_string());
 	take_handle(make_string().handle());
 	(void)make_string().get().length();
 	(void)(*make_string()).length();
@@ -265,11 +379,46 @@ void casts_of_local()
 	(void)jni::raw(o)->is_instance_of<jni::string>();
 }
 
+void named_casts_of_local()
+{
+	jni::local_ref<jni::object<>> o = make_object();
+
+	auto s = jni::static_pointer_cast<jni::string>(o);
+	auto d = jni::dynamic_pointer_cast<jni::string>(o);
+	auto w = jni::raw(o);
+	auto c = jni::convert_jni<jni::object<>>(o);
+
+	take(s);
+	take(d);
+	take_object(w);
+	take_object(c);
+}
+
+void named_casts_of_parameter(jni::ref<> o)
+{
+	auto s = jni::static_pointer_cast<jni::string>(o);
+	auto d = jni::dynamic_pointer_cast<jni::string>(o);
+	auto w = jni::raw(s);
+	auto c = jni::convert_jni<jni::object<>>(s);
+
+	take(s);
+	take(d);
+	take_object(w);
+	take_object(c);
+}
+
 void assign_from_local()
 {
 	jni::local_ref<jni::string> s = make_string();
 	jni::ref<jni::string> r;
 	r = s;
+	take(r);
+}
+
+void conditional_operator_with_named_owner()
+{
+	jni::local_ref<jni::string> s = make_string();
+	auto r = condition() ? jni::ref(s) : borrowed_string();
 	take(r);
 }
 

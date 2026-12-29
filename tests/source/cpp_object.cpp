@@ -70,7 +70,7 @@ TEST_CASE("cpp_object: Java object of wrapper class", "[cpp_object]")
 {
 	register_natives();
 
-	jni::ref<java_shape> j = jni::new_object<java_shape, void()>();
+	auto j = jni::new_object<java_shape, void()>();
 	auto s = jni::convert_cpp<std::shared_ptr<shape>>(j);
 
 	REQUIRE(s);
@@ -112,7 +112,7 @@ TEST_CASE("cpp_object: C++ object is released when wrapper is garbage collected"
 	{
 		jni::local_frame frame(16);
 
-		jni::ref<java_shape> j = jni::new_object<java_shape, void()>();
+		auto j = jni::new_object<java_shape, void()>();
 		released = jni::convert_cpp<std::shared_ptr<shape>>(j);
 	}
 
@@ -159,7 +159,7 @@ TEST_CASE("cpp_object: object returned to Java while previous wrapper is pending
 		jni::local_frame frame(16);
 
 		auto j = jni::convert_jni<java_shape>(s);
-		reachable = jni::new_object<weak_reference, void(jni::object<>)>(j);
+		reachable = jni::new_object<weak_reference, void(jni::object<>)>(j).new_global();
 	}
 
 	REQUIRE(s.use_count() == 2); // s and the wrapper

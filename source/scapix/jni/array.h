@@ -9,6 +9,7 @@
 
 #include <cassert>
 #include <compare>
+#include <concepts>
 #include <cstddef>
 #include <iterator>
 #include <span>
@@ -20,6 +21,7 @@
 #include <scapix/jni/detail/api/type.h>
 #include <scapix/jni/detail/api/array.h>
 #include <scapix/jni/detail/size.h>
+#include <scapix/jni/fwd/convert.h>
 #include <scapix/jni/config.h>
 
 namespace scapix::jni {
@@ -45,23 +47,28 @@ public:
 
 	using handle_type = typename array::handle_type;
 
-	// Proxy for an array element: conversion to local_ref<T> (or ref<T>, owning the same local reference) reads it,
-	// assignment writes it, one JNI call each.
+	// Proxy for an array element: conversion to local_ref<T> reads it, assignment writes it, one JNI call each.
+	// Also converts to ref<T> parameter, see convert below.
 
 	class reference
 	{
 	public:
 
+		using array_type = array;
+
 		reference(const reference&) = delete;
 		const reference& operator = (const reference& other) const { return *this = other.get(); }
 
-		template <object_convertible_to<T> Y, scope Scope>
-		const reference& operator = (const ref<Y, Scope>& value) const { set_element(arr, pos, value); return *this; }
+		template <object_convertible_to<T> Y>
+		const reference& operator = (ref<Y> value) const { set_element(arr, pos, value); return *this; }
 
 		void operator & () = delete;
 
-		operator local_ref<T>() const { return get(); }
-		operator ref<T>() const { return get(); }
+		// Template: not considered for conversion to ref<T>, private base class of local_ref<T>.
+
+		template <std::same_as<local_ref<T>> Y>
+		operator Y() const { return get(); }
+
 		local_ref<T> get() const { return get_element(arr, pos); }
 		local_ref<T> operator -> () const { return get(); }
 
@@ -163,6 +170,15 @@ private:
 		detail::check_exception();
 	}
 
+};
+
+// Array element as argument of ref<J> parameter: read as local_ref, which is owned by a temporary, as for C++ value.
+
+template <object_type J, typename Reference>
+	requires std::same_as<Reference, typename Reference::array_type::reference>
+struct convert<J, Reference>
+{
+	static auto jni(const Reference& r) { return r.get(); }
 };
 
 // primitive array
@@ -342,5 +358,20 @@ public:
 };
 
 } // namespace scapix::jni
+
+// Common reference of object array iterator's reference (proxy) and value_type (local_ref, move-only) is ref:
+// makes it std::indirectly_readable, so object arrays can be used with std::ranges algorithms.
+
+template <scapix::jni::object_type T, template <typename> typename Q1, template <typename> typename Q2>
+struct std::basic_common_reference<typename scapix::jni::array<T>::reference, scapix::jni::local_ref<T>, Q1, Q2>
+{
+	using type = scapix::jni::ref<T>;
+};
+
+template <scapix::jni::object_type T, template <typename> typename Q1, template <typename> typename Q2>
+struct std::basic_common_reference<scapix::jni::local_ref<T>, typename scapix::jni::array<T>::reference, Q1, Q2>
+{
+	using type = scapix::jni::ref<T>;
+};
 
 #endif // SCAPIX_JNI_ARRAY_H

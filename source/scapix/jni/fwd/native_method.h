@@ -20,7 +20,7 @@ namespace scapix::jni {
 
 namespace detail {
 
-// Java signature of C++ function with JNI value types: ref<T>, local_ref<T> -> T.
+// Java signature of C++ function with JNI value types: parameters ref<T>, result ref<T>, local_ref<T> or global_ref<T> -> T.
 // Erasure can't be deduced (ref<T> is a value of both T and erased<T>): signature using erased<T> must be specified.
 
 template <typename T>
@@ -111,7 +111,10 @@ constexpr auto make_native_method_info(compile_time_string auto&& name, auto ptr
 // JavaType is Java signature, spelled with Java types: string(jint, throwable).
 // CppType is C++ signature, without the first parameter described above: std::string(int, ref<throwable>).
 //
-// If all C++ parameters and result are JNI value types (ref<T> parameters, local_ref<T> or ref<T> result, primitives), Java signature can be deduced.
+// Object parameters are ref<T> (borrowed from Java) or C++ types.
+// Object result is local_ref<T>, global_ref<T>, C++ type, or ref<T>: borrowed, for example a parameter returned as is.
+//
+// If all C++ parameters and result are JNI value types (ref<T>, local_ref<T> result, primitives), Java signature can be deduced.
 // If you omit ref<class_> first parameter for a static method or use any C++ type parameters, you must specify Java signature.
 // Additionally, you can specify C++ signature to select overload.
 

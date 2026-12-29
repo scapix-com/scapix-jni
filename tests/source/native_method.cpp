@@ -102,12 +102,11 @@ bool is_even(jni::ref<jni::class_>, int v) { return v % 2 == 0; }
 enum class color : std::int32_t { red, green, blue };
 color next_color(jni::ref<jni::class_>, color c) { return color((std::int32_t(c) + 1) % 3); }
 
-// static, reference results: ref (same reference), local_ref, global_ref, weak_ref
+// static, reference results: ref (same reference), local_ref, global_ref
 
 jni::ref<jni::string> identity(jni::ref<jni::class_>, jni::ref<jni::string> s) { return s; }
-jni::local_ref<> to_local(jni::ref<jni::class_>, jni::ref<> o) { return o; }
-jni::global_ref<> to_global(jni::ref<jni::class_>, jni::ref<> o) { return o; }
-jni::weak_ref<> to_weak(jni::ref<jni::class_>, jni::ref<> o) { return o; }
+jni::local_ref<> to_local(jni::ref<jni::class_>, jni::ref<> o) { return o.new_local(); }
+jni::global_ref<> to_global(jni::ref<jni::class_>, jni::ref<> o) { return o.new_global(); }
 
 // static, overloaded C++ functions
 
@@ -176,6 +175,7 @@ constexpr auto m_counter_throw = jni::native_method("counterThrow", &counter::fa
 constexpr auto m_throw_java = jni::native_method("throwJava", &throw_java);
 constexpr auto m_identity = jni::native_method("identity", &identity);
 constexpr auto m_to_local = jni::native_method("toLocal", &to_local);
+constexpr auto m_to_global = jni::native_method("toGlobal", &to_global);
 
 static_assert(check_info<m_add, jint(jint, jint), jint(*)(class_, jint, jint)>);
 static_assert(check_info<m_null_string, jni::string(), jstring_(*)(class_)>);
@@ -186,6 +186,7 @@ static_assert(check_info<m_plus_value, jint(jint), jint(*)(jni::ref<native_test>
 static_assert(check_info<m_greet, jni::string(jni::string), jni::local_ref<jni::string>(*)(jni::ref<native_test>, jstring_)>);
 static_assert(check_info<m_identity, jni::string(jni::string), jstring_(*)(class_, jstring_)>);
 static_assert(check_info<m_to_local, jni::object<>(jni::object<>), jni::local_ref<>(*)(class_, jni::ref<>)>);
+static_assert(check_info<m_to_global, jni::object<>(jni::object<>), jni::global_ref<>(*)(class_, jni::ref<>)>);
 static_assert(check_info<m_counter_add, jint(jint), jint(counter::*)(jint)>);
 static_assert(check_info<m_counter_get, jint(), jint(counter::*)() const>);
 static_assert(check_info<m_counter_set, void(jint), void(counter::*)(jint) noexcept>);
@@ -262,8 +263,6 @@ constexpr auto m_describe_int = jni::native_method<jni::string(jint), std::strin
 constexpr auto m_describe_double = jni::native_method<jni::string(jdouble), std::string(double)>("describeDouble", &describe);
 constexpr auto m_counter_format_int = jni::native_method<jni::string(jint), std::string(int) const>("counterFormatInt", &counter::format);
 constexpr auto m_counter_format_double = jni::native_method<jni::string(jdouble), std::string(double) const>("counterFormatDouble", &counter::format);
-constexpr auto m_to_global = jni::native_method<jni::object<>(jni::object<>), jni::global_ref<>(jni::ref<>)>("toGlobal", &to_global);
-constexpr auto m_to_weak = jni::native_method<jni::object<>(jni::object<>), jni::weak_ref<>(jni::ref<>)>("toWeak", &to_weak);
 
 static_assert(check_info<m_label_int, jni::string(jint), std::string(*)(int)>);
 static_assert(check_info<m_label_double, jni::string(jdouble), std::string(*)(double)>);
@@ -271,8 +270,6 @@ static_assert(check_info<m_describe_int, jni::string(jint), std::string(*)(class
 static_assert(check_info<m_describe_double, jni::string(jdouble), std::string(*)(class_, double)>);
 static_assert(check_info<m_counter_format_int, jni::string(jint), std::string(counter::*)(int) const>);
 static_assert(check_info<m_counter_format_double, jni::string(jdouble), std::string(counter::*)(double) const>);
-static_assert(check_info<m_to_global, jni::object<>(jni::object<>), jni::global_ref<>(*)(class_, jni::ref<>)>);
-static_assert(check_info<m_to_weak, jni::object<>(jni::object<>), jni::weak_ref<>(*)(class_, jni::ref<>)>);
 
 // android_critical_native_method
 
@@ -313,7 +310,7 @@ using natives = jni::native_methods
 	m_set_static, m_get_static,
 	m_mul,
 	m_concat, m_concat_ref, m_range, m_sum, m_repeat, m_is_even, m_next_color,
-	m_identity, m_to_local, m_to_global, m_to_weak,
+	m_identity, m_to_local, m_to_global,
 	m_twice_int, m_twice_long, m_neg_int, m_neg_long,
 	m_label_int, m_label_double, m_describe_int, m_describe_double,
 	m_static_member,
@@ -523,9 +520,9 @@ TEST_CASE("native method: reference argument and result are passed as is, not co
 	CHECK(native_test::call_static_method<"identity", jni::string(jni::string)>(s) == s);
 }
 
-// local_ref result is returned to Java. Global or weak reference is deleted (not leaked), and returned as a new local reference.
+// local_ref result is returned to Java, global_ref result is deleted (not leaked), and returned to Java as a new local reference.
 
-TEST_CASE("native method: local_ref, global_ref and weak_ref results", "[native]")
+TEST_CASE("native method: local_ref and global_ref results", "[native]")
 {
 	register_natives();
 
@@ -536,7 +533,6 @@ TEST_CASE("native method: local_ref, global_ref and weak_ref results", "[native]
 
 	CHECK(native_test::call_static_method<"toLocal", jni::object<>(jni::object<>)>(obj) == obj);
 	CHECK(native_test::call_static_method<"toGlobal", jni::object<>(jni::object<>)>(obj) == obj);
-	CHECK(native_test::call_static_method<"toWeak", jni::object<>(jni::object<>)>(obj) == obj);
 
 	obj.reset();
 
