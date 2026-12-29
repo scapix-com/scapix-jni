@@ -32,7 +32,7 @@ Java type must be known statically: object type must be (or declare as base clas
 java.lang.Iterable or java.util.Iterator. For raw types (like object<"java/util/ArrayList">),
 declare base class, or use static_pointer_cast<java_lang_iterable>().
 
-Element type E defaults to the first type parameter of parameterized<T, E, ...>, otherwise object<>.
+Element type E defaults to the first type argument of a generic type (its upper bound), otherwise object<>.
 Elements are cast to E without a check (Java generics are erased).
 
 Dereferencing the iterator returns ref<E>, valid until the iterator is incremented:
@@ -166,20 +166,11 @@ private:
 
 namespace detail {
 
-template <typename J>
-struct range_element
-{
-	using type = object<>;
-};
-
-template <typename T, typename E, typename ...Params>
-struct range_element<parameterized<T, E, Params...>>
-{
-	using type = E;
-};
+template <typename Args> struct range_element { using type = object<>; };
+template <typename E, typename ...Args> struct range_element<std::tuple<E, Args...>> { using type = upper_t<E>; };
 
 template <typename E, typename R>
-using range_element_t = std::conditional_t<std::is_void_v<E>, typename range_element<java_t<std::remove_cvref_t<R>>>::type, E>;
+using range_element_t = std::conditional_t<std::is_void_v<E>, typename range_element<type_arguments_t<java_t<std::remove_cvref_t<R>>>>::type, E>;
 
 template <typename R, typename J>
 concept ref_to = ref_type<std::remove_cvref_t<R>> && object_convertible_to<typename std::remove_cvref_t<R>::element_type, J>;

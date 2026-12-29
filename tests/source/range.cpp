@@ -10,6 +10,7 @@
 #include <scapix/jni/string.h>
 #include <scapix/jni/convert.h>
 #include <scapix/jni/java_exception.h>
+#include "test_generics.h"
 
 using Catch::Matchers::StartsWith;
 
@@ -124,8 +125,15 @@ TEST_CASE("range: elements convert to C++ types", "[range]")
 	CHECK(v == std::vector<std::string>{ "one", "two" });
 }
 
-TEST_CASE("range: element type deduced from parameterized", "[range]")
+TEST_CASE("range: element type is the first type argument", "[range]")
 {
+	using namespace test_generics;
+
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::string>>())), jni::iterable_range<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::extends<jni::string>>>())), jni::iterable_range<jni::string>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<ArrayList<jni::super<jni::string>>>())), jni::iterable_range<>>);
+	STATIC_CHECK(std::is_same_v<decltype(jni::range(jni::ref<array_list>())), jni::iterable_range<>>);
+
 	using string_list = jni::parameterized<array_list, jni::string>;
 
 	auto list = jni::static_pointer_cast<string_list>(make_list({ "g" }));

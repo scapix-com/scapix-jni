@@ -13,8 +13,8 @@
 #include <utility>
 #include <scapix/jni/type_traits.h>
 #include <scapix/jni/env.h>
+#include <scapix/jni/generics.h>
 #include <scapix/jni/signature.h>
-#include <scapix/jni/element.h>
 #include <scapix/jni/detail/api/ref.h>
 #include <scapix/jni/fwd/object.h>
 #include <scapix/jni/fwd/array.h>
@@ -137,6 +137,7 @@ public:
 
 	static_assert(!std::is_const_v<T>, "ref<const T>: Java objects have no const, use ref<T> (for read-only array elements, use elements())");
 	static_assert(std::is_same_v<T, remove_erased_t<T>>, "ref<erased<T>>: erased is used only in signatures, use ref<T>");
+	static_assert(detail::check_bounds<T>());
 
 	using element_type = element_type_t<T>;
 	using handle_type = handle_type_t<element_type>;
@@ -145,10 +146,10 @@ public:
 
 	explicit(!std::is_same_v<ref, ref<>>) ref(jobject h) noexcept : handle_(h) {}
 
-	template <object_convertible_to<element_type> Y>
+	template <object_convertible_to<T> Y>
 	ref(ref<Y> r) noexcept : handle_(r.handle()) {}
 
-	template <object_convertible_to<element_type> Y, scope S>
+	template <object_convertible_to<T> Y, scope S>
 	ref(const owned_ref<Y, S>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept : handle_(r.handle()) {}
 
 	// C++ value: new Java object is owned by storage, which lives until the end of the caller's full-expression.
@@ -161,7 +162,7 @@ public:
 	{
 	}
 
-	template <object_convertible_to<element_type> Y, scope S>
+	template <object_convertible_to<T> Y, scope S>
 	ref& operator = (const owned_ref<Y, S>& r) noexcept
 	{
 		return *this = ref(r);
@@ -241,7 +242,7 @@ public:
 
 	owned_ref(owned_ref&& r) noexcept : base(r.release()) {}
 
-	template <object_convertible_to<element_type> Y>
+	template <object_convertible_to<T> Y>
 	owned_ref(owned_ref<Y, Scope>&& r) noexcept : base(r.release()) {}
 
 	// New reference is explicit: use r.new_local() or r.new_global().
@@ -330,7 +331,7 @@ public:
 
 	weak_ref(weak_ref&& r) noexcept : handle_(std::exchange(r.handle_, nullptr)) {}
 
-	template <object_convertible_to<element_type> Y>
+	template <object_convertible_to<T> Y>
 	weak_ref(weak_ref<Y>&& r) noexcept : handle_(std::exchange(r.handle_, nullptr)) {}
 
 	~weak_ref()

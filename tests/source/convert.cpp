@@ -14,6 +14,7 @@
 #include <vector>
 #include <scapix/jni/convert.h>
 #include "test_class.h"
+#include "test_generics.h"
 
 namespace jni = scapix::jni;
 
@@ -408,3 +409,76 @@ TEST_CASE("convert std::vector: only elements of the same size and kind", "[conv
 	STATIC_CHECK_FALSE(converts_any_way<std::vector<short>, jni::array<jint>>);
 	STATIC_CHECK_FALSE(converts_any_way<std::vector<bool>, jni::array<jbyte>>);
 }
+
+TEST_CASE("convert collections: generic types", "[convert][generics]")
+{
+	using namespace test_generics;
+	using integer = jni::object<"java/lang/Integer">;
+
+	const std::map<std::string, int> m{ { "one", 1 }, { "two", 2 } };
+	const std::unordered_map<std::string, int> um{ { "one", 1 }, { "two", 2 } };
+	const std::set<std::string> s{ "b", "a" };
+	const std::unordered_set<std::string> us{ "b", "a" };
+
+	SECTION("java.util.Map")
+	{
+		auto j = jni::convert_jni<Map<jni::string, integer>>(m);
+		CHECK(jni::ref<>(j)->is_instance_of<jni::java_util_treemap>());
+		std::map<std::string, int> r = j;
+		CHECK(r == m);
+	}
+
+	SECTION("java.util.TreeMap")
+	{
+		auto j = jni::convert_jni<TreeMap<jni::string, integer>>(m);
+		std::map<std::string, int> r = j;
+		CHECK(r == m);
+	}
+
+	SECTION("java.util.HashMap")
+	{
+		auto j = jni::convert_jni<HashMap<jni::string, integer>>(um);
+		std::unordered_map<std::string, int> r = j;
+		CHECK(r == um);
+	}
+
+	SECTION("java.util.TreeSet")
+	{
+		auto j = jni::convert_jni<TreeSet<jni::string>>(s);
+		std::set<std::string> r = j;
+		CHECK(r == s);
+	}
+
+	SECTION("java.util.HashSet")
+	{
+		auto j = jni::convert_jni<HashSet<jni::string>>(us);
+		std::unordered_set<std::string> r = j;
+		CHECK(r == us);
+	}
+
+	SECTION("wildcard type arguments: Java to C++ only")
+	{
+		jni::local_ref<Map<jni::extends<jni::string>, jni::extends<integer>>> j = jni::convert_jni<Map<jni::string, integer>>(m);
+		std::map<std::string, int> r = j;
+		CHECK(r == m);
+	}
+}
+
+// Each direction is available when elements convert in that direction.
+
+namespace {
+
+using namespace test_generics;
+using integer = jni::object<"java/lang/Integer">;
+using map = std::map<std::string, int>;
+
+static_assert(jni::has_convert_cpp<Map<jni::extends<jni::string>, jni::extends<integer>>, map>);
+static_assert(!jni::has_convert_jni<Map<jni::extends<jni::string>, jni::extends<integer>>, map>);
+static_assert(!jni::has_convert_cpp<Map<jni::super<jni::string>, integer>, map>);
+static_assert(jni::has_convert_cpp<jni::extends<Set<jni::string>>, std::set<std::string>>);
+static_assert(!jni::has_convert_jni<jni::extends<Set<jni::string>>, std::set<std::string>>);
+static_assert(!jni::has_convert_jni<Map<jni::string, jni::string>, map>);
+static_assert(!jni::has_convert_cpp<HashMap<jni::string, integer>, map>);
+static_assert(!jni::has_convert_cpp<List<jni::string>, std::set<std::string>>);
+
+} // namespace

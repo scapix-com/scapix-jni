@@ -7,8 +7,6 @@
 #ifndef SCAPIX_JNI_OBJECT_TRAITS_H
 #define SCAPIX_JNI_OBJECT_TRAITS_H
 
-#include <scapix/jni/element.h>
-
 namespace scapix::java_api {
 
 // Generated code specializes java_api::object_traits,
@@ -33,6 +31,13 @@ namespace scapix::jni {
 // object_traits
 // Specialized to provide traits for incomplete object type.
 // Otherwise, uses java_api::object_traits.
+//
+// A specialization for a generic class can also check bounds of its type arguments:
+//
+// Java: class EnumSet<E extends Enum<E>>
+// C++:  static constexpr void bounds() { static_assert(bounded_by<E, Enum<E>>); }
+//
+// bounds() is called by ref<T>, for T and for every type argument of T.
 
 template <typename T>
 struct object_traits : java_api::object_traits<T> {};
@@ -40,13 +45,19 @@ struct object_traits : java_api::object_traits<T> {};
 // object_type
 
 template <typename T>
-concept object_type = requires { object_traits<element_type_t<T>>::class_name; };
+concept object_type = requires { object_traits<T>::class_name; };
 
 template <object_type T>
-constexpr auto class_name_v = object_traits<element_type_t<T>>::class_name;
+constexpr auto class_name_v = object_traits<T>::class_name;
 
 template <object_type T>
-using base_classes_t = typename object_traits<element_type_t<T>>::base_classes;
+using base_classes_t = typename object_traits<T>::base_classes;
+
+// same_class_as
+// Same Java class, regardless of C++ type (for example, object<"java/util/HashMap"> and generated java::util::HashMap).
+
+template <typename T1, typename T2>
+concept same_class_as = object_type<T1> && object_type<T2> && class_name_v<T1> == class_name_v<T2>;
 
 } // namespace scapix::jni
 

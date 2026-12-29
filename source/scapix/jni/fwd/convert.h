@@ -46,13 +46,13 @@ return_t<J> convert_jni(Cpp&& cpp)
 }
 
 template <object_type J, typename T>
-ref<remove_erased_t<J>> convert_jni(ref<T> r SCAPIX_JNI_LIFETIMEBOUND) noexcept
+param_t<J> convert_jni(ref<T> r SCAPIX_JNI_LIFETIMEBOUND) noexcept
 {
 	return r;
 }
 
 template <object_type J, typename T, scope Scope>
-ref<remove_erased_t<J>> convert_jni(const owned_ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept // see static_pointer_cast
+param_t<J> convert_jni(const owned_ref<T, Scope>& r SCAPIX_JNI_LIFETIMEBOUND) noexcept // see static_pointer_cast
 {
 	return r;
 }

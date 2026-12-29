@@ -310,8 +310,6 @@ struct convert<array<J>, std::vector<T, A>>
 };
 
 // Java collection types, with base classes used by converters.
-// Converters match any type of the same Java class (same_class_as),
-// for example object<"java/util/HashMap"> or generated java::util::HashMap.
 
 using java_util_collection = object<"java/util/Collection", java_lang_iterable>;
 using java_util_set = object<"java/util/Set", java_util_collection>;
@@ -324,20 +322,35 @@ using java_util_hashset = object<"java/util/HashSet", java_util_set>;
 
 namespace detail {
 
-// Initial capacity for HashMap/HashSet to hold size elements without rehashing (default load factor 0.75).
+// Java class created from C++ container.
 
-inline jint hash_capacity(std::size_t size)
-{
-	return static_cast<jint>((std::min<std::size_t>)((size * 4 + 2) / 3, (std::numeric_limits<jint>::max)()));
-}
+template <typename Cpp> struct container_class;
+template <typename ...T> struct container_class<std::map<T...>> { using type = java_util_treemap; };
+template <typename ...T> struct container_class<std::set<T...>> { using type = java_util_treeset; };
+template <typename ...T> struct container_class<std::unordered_map<T...>> { using type = java_util_hashmap; };
+template <typename ...T> struct container_class<std::unordered_set<T...>> { using type = java_util_hashset; };
 
-template <typename JavaClass>
-local_ref<JavaClass> new_container(std::size_t size)
+template <typename Cpp>
+using container_class_t = typename container_class<Cpp>::type;
+
+// J: this class or its interface, any C++ type (like parameterized<java_util_map, K, V> or java::util::Map<K, V>) with N type arguments.
+
+template <typename Cpp, typename J, std::size_t N>
+concept container_of =
+	(same_class_as<J, container_class_t<Cpp>> || same_class_as<J, std::tuple_element_t<0, base_classes_t<container_class_t<Cpp>>>>) &&
+	std::tuple_size_v<type_arguments_t<J>> == N;
+
+template <typename Cpp>
+local_ref<container_class_t<Cpp>> new_container(const Cpp& c)
 {
-	if constexpr (same_class_as<JavaClass, java_util_hashmap> || same_class_as<JavaClass, java_util_hashset>)
-		return new_object<JavaClass, void(jint)>(hash_capacity(size));
+	using type = container_class_t<Cpp>;
+
+	// Initial capacity to hold all elements without rehashing (default load factor 0.75).
+
+	if constexpr (requires { typename Cpp::hasher; })
+		return new_object<type, void(jint)>(static_cast<jint>((std::min<std::size_t>)((c.size() * 4 + 2) / 3, (std::numeric_limits<jint>::max)())));
 	else
-		return new_object<JavaClass, void()>();
+		return new_object<type, void()>();
 }
 
 // Calls f(local_ref<E>) for each element of Java collection, after reserving space for them in C++ container (if it can).
@@ -358,26 +371,31 @@ void for_each_element(ref<java_util_collection> collection, Container& container
 
 } // namespace detail
 
-// JavaClass: class to create. cpp() accepts any java.util.Set or java.util.Map.
+// Each direction is available when elements convert in that direction. cpp() accepts any java.util.Set or java.util.Map.
 
-template <typename JavaClass, typename JE, typename Set>
-struct convert_set
+template <typename J, detail::container_of<J, 1> Set>
+struct convert<J, Set>
 {
+	using JE = std::tuple_element_t<0, detail::type_arguments_t<J>>;
+	using E = typename Set::value_type;
+
 	static Set cpp(ref<> obj)
+		requires std::is_convertible_v<local_ref<JE>, E>
 	{
 		Set s;
 
 		detail::for_each_element<JE>(static_pointer_cast<java_util_collection>(obj), s, [&](local_ref<JE> e)
 		{
-			s.emplace_hint(s.end(), convert_cpp<typename Set::value_type>(std::move(e)));
+			s.emplace_hint(s.end(), convert_cpp<E>(std::move(e)));
 		});
 
 		return s;
 	}
 
-	static local_ref<JavaClass> jni(const Set& s)
+	static local_ref<detail::container_class_t<Set>> jni(const Set& s)
+		requires std::is_convertible_v<const E&, ref<JE>>
 	{
-		auto obj = detail::new_container<JavaClass>(s.size());
+		auto obj = detail::new_container(s);
 		ref<java_util_collection> collection = obj;
 
 		for (auto& e : s)
@@ -387,10 +405,16 @@ struct convert_set
 	}
 };
 
-template <typename JavaClass, typename JK, typename JV, typename Map>
-struct convert_map
+template <typename J, detail::container_of<J, 2> Map>
+struct convert<J, Map>
 {
+	using JK = std::tuple_element_t<0, detail::type_arguments_t<J>>;
+	using JV = std::tuple_element_t<1, detail::type_arguments_t<J>>;
+	using K = typename Map::key_type;
+	using V = typename Map::mapped_type;
+
 	static Map cpp(ref<> obj)
+		requires (std::is_convertible_v<local_ref<JK>, K> && std::is_convertible_v<local_ref<JV>, V>)
 	{
 		Map m;
 		auto entries = static_pointer_cast<java_util_map>(obj)->call_method<"entrySet", java_util_set()>();
@@ -400,17 +424,18 @@ struct convert_map
 			m.emplace_hint
 			(
 				m.end(),
-				convert_cpp<typename Map::key_type>(e->call_method<"getKey", erased<JK>()>()),
-				convert_cpp<typename Map::mapped_type>(e->call_method<"getValue", erased<JV>()>())
+				convert_cpp<K>(e->call_method<"getKey", erased<JK>()>()),
+				convert_cpp<V>(e->call_method<"getValue", erased<JV>()>())
 			);
 		});
 
 		return m;
 	}
 
-	static local_ref<JavaClass> jni(const Map& m)
+	static local_ref<detail::container_class_t<Map>> jni(const Map& m)
+		requires (std::is_convertible_v<const K&, ref<JK>> && std::is_convertible_v<const V&, ref<JV>>)
 	{
-		auto obj = detail::new_container<JavaClass>(m.size());
+		auto obj = detail::new_container(m);
 		ref<java_util_map> map = obj;
 
 		for (auto& [k, v] : m)
@@ -419,28 +444,6 @@ struct convert_map
 		return obj;
 	}
 };
-
-// Specializations match any type of the same Java class, see above:
-// either the class created from this C++ container (used by generated bindings), or the interface.
-
-template <typename J, typename JavaClass, typename Interface>
-concept class_or_interface = same_class_as<J, JavaClass> || same_class_as<J, Interface>;
-
-template <class_or_interface<java_util_treemap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename C, typename A>
-struct convert<parameterized<J, JK, JV>, std::map<K, V, C, A>>
-	: convert_map<java_util_treemap, JK, JV, std::map<K, V, C, A>> {};
-
-template <class_or_interface<java_util_hashmap, java_util_map> J, typename JK, typename JV, typename K, typename V, typename H, typename KE, typename A>
-struct convert<parameterized<J, JK, JV>, std::unordered_map<K, V, H, KE, A>>
-	: convert_map<java_util_hashmap, JK, JV, std::unordered_map<K, V, H, KE, A>> {};
-
-template <class_or_interface<java_util_treeset, java_util_set> J, typename JE, typename K, typename C, typename A>
-struct convert<parameterized<J, JE>, std::set<K, C, A>>
-	: convert_set<java_util_treeset, JE, std::set<K, C, A>> {};
-
-template <class_or_interface<java_util_hashset, java_util_set> J, typename JE, typename K, typename H, typename KE, typename A>
-struct convert<parameterized<J, JE>, std::unordered_set<K, H, KE, A>>
-	: convert_set<java_util_hashset, JE, std::unordered_set<K, H, KE, A>> {};
 
 template <typename Jni, typename Struct>
 	requires is_struct_v<Struct>
