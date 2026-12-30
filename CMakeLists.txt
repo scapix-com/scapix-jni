@@ -7,7 +7,7 @@ option(SCAPIX_JNI_AUTO_ATTACH_THREAD "Automatically attach native threads to JVM
 option(SCAPIX_JNI_BUILD_TESTS "Build scapix-jni tests" ${PROJECT_IS_TOP_LEVEL})
 option(SCAPIX_JNI_TESTS_ANALYZE "MSVC: check dangling diagnostics in tests with /analyze" OFF)
 
-find_package(ScapixCore 2.6 REQUIRED)
+find_package(ScapixCore 2.7.1 REQUIRED)
 
 if(ANDROID)
 
