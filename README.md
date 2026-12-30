@@ -27,7 +27,6 @@ void test()
     std::string version = java::lang::System::getProperty("java.version");
     std::vector<std::string> languages = java::util::Locale::getISOLanguages();
     std::vector<std::vector<std::string>> zone_strings = java::text::DateFormatSymbols::getInstance()->getZoneStrings();
-    std::map<std::string, std::string> properties = java::lang::System::getProperties();
 }
 ```
 
