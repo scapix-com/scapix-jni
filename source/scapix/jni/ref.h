@@ -37,6 +37,10 @@ Parameters are ref<T> (passed by value), results are local_ref<T>:
 
 New references are explicit: new_local(), new_global(), new_weak().
 
+C++ value converts to ref<T> (only as function argument), and to local_ref<T> and global_ref<T>, which own the new Java object:
+
+	local_ref<string> name() { return "text"; }
+
 ref<T> made from a temporary owner dangles, unless it is a function argument:
 
 	auto s = name(obj);        // local_ref<string>
@@ -247,6 +251,20 @@ public:
 
 	template <object_convertible_to<T> Y>
 	owned_ref(owned_ref<Y, Scope>&& r) noexcept : base(r.release()) {}
+
+	// C++ value: owns reference to a new Java object.
+
+	template <typename X>
+		requires has_convert_jni<T, X>
+	owned_ref(X&& x)
+	{
+		local_ref<T> r = convert_jni<T>(std::forward<X>(x));
+
+		if constexpr (Scope == scope::local)
+			*this = std::move(r);
+		else
+			*this = r.new_global();
+	}
 
 	// New reference is explicit: use r.new_local() or r.new_global().
 

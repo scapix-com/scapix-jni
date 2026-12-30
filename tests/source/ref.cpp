@@ -174,6 +174,17 @@ static_assert(!std::is_convertible_v<local_string&, global_string> && !std::is_c
 static_assert(!std::is_constructible_v<weak_string, local_string&> && !std::is_constructible_v<weak_string, string_ref>);
 static_assert(!std::is_constructible_v<string_ref, weak_string&> && !std::is_constructible_v<bool, weak_string&>);
 
+// C++ value converts to owner of a new Java object. weak_ref would not keep it alive.
+
+static_assert(std::is_convertible_v<std::string, local_string> && std::is_convertible_v<const char*, local_string>);
+static_assert(std::is_convertible_v<std::string, global_string> && std::is_convertible_v<const char*, global_string>);
+static_assert(!std::is_constructible_v<weak_string, std::string> && !std::is_constructible_v<weak_string, const char*>);
+static_assert(!std::is_constructible_v<local_string, int> && !std::is_constructible_v<global_string, int>);
+
+// Raw JNI reference: ownership is taken explicitly.
+
+static_assert(!std::is_convertible_v<jstring, local_string> && !std::is_convertible_v<jstring, global_string>);
+
 // Conversion to base class, not to derived class.
 
 static_assert(std::is_convertible_v<string_ref, jni::ref<>> && !std::is_constructible_v<string_ref, jni::ref<>>);
@@ -468,6 +479,39 @@ TEST_CASE("ref parameter accepts C++ value", "[ref]")
 
 	auto weak = [](jni::ref<jni::string> s) { CHECK(ref_type(s.handle()) == JNILocalRefType); return s.new_weak(); }(std::string("x"));
 	CHECK(collected(weak));
+}
+
+TEST_CASE("local_ref and global_ref own C++ value converted to Java", "[ref]")
+{
+	auto text = []() -> local_string { return "abc"; };
+
+	local_string local = text();
+	CHECK(ref_type(local.handle()) == JNILocalRefType);
+	CHECK(jni::convert_cpp<std::string>(local) == "abc");
+
+	local = std::string("abcd");
+	CHECK(ref_type(local.handle()) == JNILocalRefType);
+	CHECK(jni::convert_cpp<std::string>(local) == "abcd");
+
+	jni::local_ref<jni::array<jint>> numbers = std::vector<int>{ 1, 2, 3 };
+	CHECK(jni::convert_cpp<std::vector<int>>(numbers) == std::vector<int>{ 1, 2, 3 });
+
+	global_string global = "xyz";
+	CHECK(ref_type(global.handle()) == JNIGlobalRefType);
+	CHECK(jni::convert_cpp<std::string>(global) == "xyz");
+
+	// No other reference is left: neither local reference used to create global_ref.
+
+	auto weak = global.new_weak();
+	CHECK_FALSE(weak.expired());
+	global.reset();
+	CHECK(collected(weak));
+
+	std::map<global_string, int> map;
+	map.emplace("b", 2);
+	map.emplace("a", 1);
+	CHECK(map.find(local_string("b"))->second == 2);
+	CHECK(map.begin()->second == 1);
 }
 
 TEST_CASE("weak_ref", "[ref]")

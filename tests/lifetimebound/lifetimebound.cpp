@@ -335,6 +335,16 @@ jni::local_ref<jni::string> static_pointer_cast_of_temporary()
 	return jni::static_pointer_cast<jni::string>(make_object());
 }
 
+jni::local_ref<jni::string> return_value()
+{
+	return "abc";
+}
+
+jni::global_ref<jni::string> return_value_global()
+{
+	return std::string("abc");
+}
+
 jni::local_ref<jni::string> convert_jni_of_value()
 {
 	auto s = jni::convert_jni<jni::string>(std::string("abc"));
