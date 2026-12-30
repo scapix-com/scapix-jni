@@ -6,7 +6,8 @@ Modern C++20 wrapper for JNI (Java Native Interface):
 - type-safe APIs
 - automatic resource management
 - ZERO runtime overhead compared to manually written JNI code
-- automatic C++/Java type conversion for many standard types (std::string, std::vector, etc.)
+- automatic C++/Java type conversion for many standard types (std::string, std::vector, std::map, etc.)
+- Java generics are C++ templates, with type-checked arguments and wildcards: `Map<String, List<Integer>>`
 - automatic C++/Java exception tunneling
 - comes with pre-generated C++ headers for all JDK and Android Java APIs
 - automatically generate C++ headers for any Java code, including your own
@@ -27,6 +28,7 @@ void test()
     std::string version = java::lang::System::getProperty("java.version");
     std::vector<std::string> languages = java::util::Locale::getISOLanguages();
     std::vector<std::vector<std::string>> zone_strings = java::text::DateFormatSymbols::getInstance()->getZoneStrings();
+    std::map<std::string, std::string> env = java::lang::System::getenv();
 }
 ```
 
